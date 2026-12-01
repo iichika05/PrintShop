@@ -1,0 +1,17 @@
+﻿<div aria-busy="true">
+    <div class="ps-stats">
+        @for (var i = 0; i < Cards; i++)
+        {
+            <div class="ps-skel ps-skel-card"></div>
+        }
+    </div>
+    @for (var i = 0; i < Rows; i++)
+    {
+        <div class="ps-skel ps-skel-row"></div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Cards { get; set; } = 4;
+    [Parameter] public int Rows { get; set; } = 5;
+}

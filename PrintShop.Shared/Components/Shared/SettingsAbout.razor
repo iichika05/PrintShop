@@ -1,0 +1,113 @@
+﻿@inject IPlatformService Platform
+@inject UpdateService Updates
+@inject ISnackbar Snackbar
+
+<div class="ps-dash" style="margin-top:0">
+    <div class="ps-card ps-s8">
+        <div class="ps-card-head"><b>About PrintShop</b><span class="ps-cell-sub">Version @Platform.AppVersion</span></div>
+
+        @if (!Platform.IsNative)
+        {
+            <p class="ps-help">You're using the web version. It updates whenever the server is updated, so there's nothing to install here.</p>
+        }
+        else
+        {
+            <p class="ps-help">
+                Your data lives on this device and is <b>kept</b> when the app updates. Updates download from your release page,
+                then Android asks you to confirm the install.
+            </p>
+
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Refresh"
+                       OnClick="CheckAsync" Disabled="_busy">Check for updates</MudButton>
+
+            @if (_busy && _info is null)
+            {
+                <div style="margin-top:12px"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+            }
+
+            @if (_message is not null)
+            {
+                <div class="ps-hint" style="margin-top:12px">@_message</div>
+            }
+
+            @if (_info is not null)
+            {
+                <div class="ps-card" style="margin-top:12px">
+                    <div class="ps-card-head"><b>Version @_info.Version is available</b><span class="ps-cell-sub">@Size(_info.Size)</span></div>
+                    @if (!string.IsNullOrWhiteSpace(_info.Notes))
+                    {
+                        <p class="ps-help" style="white-space:pre-line">@_info.Notes</p>
+                    }
+                    @if (_downloading)
+                    {
+                        <MudProgressLinear Value="@(_progress * 100)" Color="Color.Primary" />
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.SystemUpdate"
+                               OnClick="InstallAsync" Disabled="_busy" Class="mt-2">Download &amp; install</MudButton>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private UpdateInfo? _info;
+    private string? _message;
+    private bool _busy, _downloading;
+    private double _progress;
+
+    protected override void OnInitialized() => _info = Updates.Available;
+
+    private async Task CheckAsync()
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            _info = await Updates.CheckAsync();
+            if (_info is null) _message = $"You're up to date (version {Platform.AppVersion}).";
+        }
+        catch (Exception ex)
+        {
+            _message = "Couldn't check for updates: " + ex.Message + " (are you online?)";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task InstallAsync()
+    {
+        if (_info is null) return;
+        _busy = true;
+        _downloading = true;
+        _progress = 0;
+        try
+        {
+            var progress = new Progress<double>(p =>
+            {
+                _progress = p;
+                _ = InvokeAsync(StateHasChanged);
+            });
+
+            var path = await Updates.DownloadAsync(_info, progress);
+            _downloading = false;
+
+            var launched = await Updates.InstallAsync(path);
+            if (!launched)
+                Snackbar.Add("Allow “Install unknown apps” for PrintShop in the screen that just opened, come back and tap Install again.", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Update failed: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+            _downloading = false;
+        }
+    }
+
+    private static string Size(long bytes) => bytes <= 0 ? "" : $"{bytes / 1048576.0:0.#} MB";
+}

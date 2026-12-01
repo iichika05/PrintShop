@@ -1,0 +1,372 @@
+﻿@page "/costing/{Id:int}"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>@HeaderTitle</PageTitle>
+
+<PageHeader Title="@HeaderTitle" Subtitle="Pick materials, add operation and labor costs, then choose your profit">
+    <MudButton Href="/costing" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.ArrowBack">Back</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Save"
+               OnClick="SaveAsync" Disabled="_saving">Save</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <PageSkeleton Cards="2" Rows="5" />
+}
+else
+{
+    <div class="ps-dash ps-has-costbar">
+
+        <div class="ps-s8 ps-stack">
+
+            <div class="ps-card">
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="8">
+                        <MudTextField T="string" @bind-Value="_name" Label="Product" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      MaxLength="150" Immediate="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudTextField T="string" @bind-Value="_size" Label="Size" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="60" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField T="string" @bind-Value="_notes" Label="Notes (optional)" Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" Lines="2" MaxLength="500" />
+                    </MudItem>
+                </MudGrid>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-section-title">
+                    <b>Materials</b>
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Rounded.Add" OnClick="AddMat">Add material</MudButton>
+                </div>
+
+                @if (_mats.Count == 0)
+                {
+                    <div class="ps-empty-inline">No materials yet. Add the paper, glue, ink… used for this product.</div>
+                }
+
+                @foreach (var l in _mats)
+                {
+                    <div class="ps-line">
+                        <select class="ps-select ps-line-main" @bind="l.MaterialId">
+                            <option value="0">Choose material…</option>
+                            @foreach (var m in _materials)
+                            {
+                                <option value="@m.Id">@m.Name · @PerPc(m.PricePerPiece)/pc</option>
+                            }
+                        </select>
+                        <MudNumericField T="decimal" @bind-Value="l.Qty" Label="Qty" Immediate="true" Min="0"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <span class="ps-line-calc">@PerPc(Unit(l.MaterialId)) each<br /><b>@Prefs.Money(l.Qty * Unit(l.MaterialId))</b></span>
+                        <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small"
+                                       OnClick="@(() => RemoveMat(l))" aria-label="Remove" />
+                    </div>
+                }
+
+                <div class="ps-sum"><span>Material cost</span><b>@Prefs.Money(MatCost)</b></div>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-section-title">
+                    <b>Operation costs</b>
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Rounded.Add" OnClick="AddOp">Add item</MudButton>
+                </div>
+
+                @foreach (var o in _ops)
+                {
+                    <div class="ps-line ps-line-op">
+                        <MudTextField T="string" @bind-Value="o.Item" Label="Item" MaxLength="120"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudNumericField T="decimal" @bind-Value="o.Amount" Label="Amount" Immediate="true" Min="0"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small"
+                                       OnClick="@(() => RemoveOp(o))" aria-label="Remove" />
+                    </div>
+                }
+
+                <div class="ps-sum"><span>Operation cost</span><b>@Prefs.Money(OpCost)</b></div>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-section-title"><b>Labor</b></div>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="4">
+                        <MudNumericField T="decimal" @bind-Value="_rate" Label="Rate per hour" Immediate="true" Min="0"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudNumericField T="int" @bind-Value="_hours" Label="Hours" Immediate="true" Min="0"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="6" sm="4">
+                        <MudNumericField T="int" @bind-Value="_minutes" Label="Minutes" Immediate="true" Min="0"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                </MudGrid>
+                <div class="ps-sum"><span>Labor cost</span><b>@Prefs.Money(LaborCost)</b></div>
+            </div>
+        </div>
+
+        <div class="ps-s4 ps-stack ps-sticky">
+
+            <div class="ps-card">
+                <div class="ps-section-title"><b>Cost summary</b></div>
+                <div class="ps-sum"><span>Materials</span><span>@Prefs.Money(MatCost)</span></div>
+                <div class="ps-sum"><span>Operations</span><span>@Prefs.Money(OpCost)</span></div>
+                <div class="ps-sum"><span>Labor</span><span>@Prefs.Money(LaborCost)</span></div>
+                <div class="ps-sum is-total"><span>Total cost</span><span>@Prefs.Money(Total)</span></div>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-section-title"><b>Selling price</b></div>
+                <MudNumericField T="decimal" @bind-Value="_profit" Label="Profit %" Immediate="true" Min="0"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <div class="ps-total" style="margin-top:10px"><span>Recommended</span><span>@Prefs.Money(Sell)</span></div>
+                <div class="ps-sum"><span>Rounded up</span><b>@Prefs.Money(Math.Ceiling(Sell))</b></div>
+                <div class="ps-sum"><span>Profit per sale</span><span class="ps-pos">@Prefs.Money(Sell - Total)</span></div>
+
+                <div class="ps-scroll">
+                    <table class="ps-table ps-pick">
+                        <thead><tr><th>Profit</th><th class="num">Gain</th><th class="num">Price</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in Steps)
+                            {
+                                <tr class="@(_profit == p ? "is-sel" : "")" @onclick="@(() => SetProfit(p))">
+                                    <td>@p%</td>
+                                    <td class="num">@Prefs.Money(Total * p / 100m)</td>
+                                    <td class="num">@Prefs.Money(Total * (1 + p / 100m))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-section-title"><b>Bulk order</b></div>
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <MudNumericField T="decimal" @bind-Value="_bulkQty" Label="Quantity" Immediate="true" Min="1"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="6">
+                        <MudNumericField T="decimal" @bind-Value="_discount" Label="Discount (flat)" Immediate="true" Min="0"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                </MudGrid>
+                <div class="ps-sum"><span>Without discount</span><span>@Prefs.Money(BulkGross)</span></div>
+                <div class="ps-sum is-total"><span>With discount</span><span>@Prefs.Money(BulkNet)</span></div>
+                <div class="ps-sum"><span>Effective price each</span><span>@Prefs.Money(_bulkQty > 0 ? BulkNet / _bulkQty : 0)</span></div>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-section-title"><b>Production</b></div>
+                <div class="ps-cell-sub" style="margin-bottom:8px">Made a batch? Deduct these materials from Inventory as “used stock”.</div>
+                <MudButton Variant="Variant.Outlined" FullWidth="true" StartIcon="@Icons.Material.Rounded.Inventory2"
+                           OnClick="DeductAsync">Deduct materials from stock</MudButton>
+            </div>
+        </div>
+    </div>
+
+    <div class="ps-costbar">
+        <span>Total cost <b>@Prefs.Money(Total)</b></span>
+        <span>Sell at <b>@Prefs.Money(Sell)</b></span>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private sealed class MatLine
+    {
+        public int MaterialId { get; set; }
+        public decimal Qty { get; set; } = 1;
+    }
+
+    private sealed class OpLine
+    {
+        public string Item { get; set; } = "";
+        public decimal Amount { get; set; }
+    }
+
+    private static readonly decimal[] Steps = [5, 25, 50, 75, 100];
+    private static readonly string[] DefaultOps =
+        ["Electricity", "Internet", "Ink Consumption", "Printer Maintenance", "Cutter", "Editing Labor", "Other Tools"];
+
+    private string _name = "", _size = "", _notes = "";
+    private decimal _rate, _profit = 50, _discount, _bulkQty = 1;
+    private int _hours, _minutes;
+    private List<MatLine> _mats = new();
+    private List<OpLine> _ops = new();
+    private List<Material> _materials = new();
+    private Dictionary<int, Material> _matById = new();
+    private int? _loadedId;
+    private bool _loading = true, _saving;
+
+    private string HeaderTitle => Id == 0 ? "New costing" : (string.IsNullOrWhiteSpace(_name) ? "Costing" : _name);
+
+    private decimal Unit(int materialId) => _matById.TryGetValue(materialId, out var m) ? m.PricePerPiece : 0;
+    private decimal MatCost => _mats.Sum(l => l.Qty * Unit(l.MaterialId));
+    private decimal OpCost => _ops.Sum(o => o.Amount);
+    private decimal LaborCost => _rate * (_hours + _minutes / 60m);
+    private decimal Total => MatCost + OpCost + LaborCost;
+    private decimal Sell => Total * (1 + _profit / 100m);
+    private decimal BulkGross => Sell * _bulkQty;
+    private decimal BulkNet => Math.Max(0, BulkGross - _discount);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id) return;
+        _loadedId = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        await Prefs.EnsureLoadedAsync();
+
+        await using var db = await Factory.CreateDbContextAsync();
+        _materials = await db.Materials.AsNoTracking().OrderBy(m => m.Name).ToListAsync();
+        _matById = _materials.ToDictionary(m => m.Id);
+
+        if (Id == 0)
+        {
+            _name = ""; _size = ""; _notes = "";
+            _rate = 0; _hours = 0; _minutes = 0; _profit = 50; _discount = 0; _bulkQty = 1;
+            _mats = new();
+            _ops = DefaultOps.Select(n => new OpLine { Item = n }).ToList();
+        }
+        else
+        {
+            var s = await db.CostingSheets.AsNoTracking()
+                .Include(x => x.Materials).Include(x => x.Operations)
+                .FirstOrDefaultAsync(x => x.Id == Id);
+
+            if (s is null)
+            {
+                Snackbar.Add("That costing no longer exists.", Severity.Warning);
+                Nav.NavigateTo("/costing");
+                return;
+            }
+
+            _name = s.ProductName; _size = s.Size ?? ""; _notes = s.Notes ?? "";
+            _rate = s.LaborRatePerHour; _hours = s.LaborHours; _minutes = s.LaborMinutes;
+            _profit = s.ProfitPercent; _discount = s.BulkDiscount; _bulkQty = 1;
+            _mats = s.Materials.OrderBy(l => l.Id).Select(l => new MatLine { MaterialId = l.MaterialId, Qty = l.Quantity }).ToList();
+            _ops = s.Operations.OrderBy(o => o.Id).Select(o => new OpLine { Item = o.Item, Amount = o.Amount }).ToList();
+        }
+
+        _loading = false;
+    }
+
+    private void AddMat() => _mats.Add(new MatLine());
+    private void RemoveMat(MatLine l) => _mats.Remove(l);
+    private void AddOp() => _ops.Add(new OpLine());
+    private void RemoveOp(OpLine o) => _ops.Remove(o);
+    private void SetProfit(decimal p) => _profit = p;
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            Snackbar.Add("Give this costing a product name first.", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            await using var tx = await db.Database.BeginTransactionAsync();
+
+            CostingSheet sheet;
+            if (Id == 0)
+            {
+                sheet = new CostingSheet();
+                db.CostingSheets.Add(sheet);
+            }
+            else
+            {
+                var found = await db.CostingSheets.FindAsync(Id);
+                if (found is null)
+                {
+                    Snackbar.Add("This costing no longer exists.", Severity.Error);
+                    return;
+                }
+                sheet = found;
+                await db.CostingMaterialLines.Where(x => x.SheetId == Id).ExecuteDeleteAsync();
+                await db.CostingOperationLines.Where(x => x.SheetId == Id).ExecuteDeleteAsync();
+            }
+
+            sheet.ProductName = _name.Trim();
+            sheet.Size = string.IsNullOrWhiteSpace(_size) ? null : _size.Trim();
+            sheet.Notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim();
+            sheet.LaborRatePerHour = _rate;
+            sheet.LaborHours = _hours;
+            sheet.LaborMinutes = _minutes;
+            sheet.ProfitPercent = _profit;
+            sheet.BulkDiscount = _discount;
+
+            foreach (var l in _mats.Where(l => l.MaterialId > 0))
+                sheet.Materials.Add(new CostingMaterialLine { MaterialId = l.MaterialId, Quantity = l.Qty });
+            foreach (var o in _ops.Where(o => !string.IsNullOrWhiteSpace(o.Item)))
+                sheet.Operations.Add(new CostingOperationLine { Item = o.Item.Trim(), Amount = o.Amount });
+
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            Snackbar.Add("Costing saved", Severity.Success);
+            if (Id == 0) Nav.NavigateTo($"/costing/{sheet.Id}", replace: true);
+        }
+        catch (DbUpdateException ex)
+        {
+            Snackbar.Add("Could not save: " + ex.GetBaseException().Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeductAsync()
+    {
+        var need = _mats.Where(l => l.MaterialId > 0 && l.Qty > 0)
+            .GroupBy(l => l.MaterialId)
+            .Select(g => (Id: g.Key, Qty: g.Sum(x => x.Qty)))
+            .ToList();
+
+        if (need.Count == 0)
+        {
+            Snackbar.Add("Add at least one material first.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Add the quantities above to \"used stock\" for {need.Count} material(s)? Use this once per batch you produce.");
+        parameters.Add(x => x.ConfirmText, "Deduct");
+        parameters.Add(x => x.ConfirmColor, Color.Primary);
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Deduct from stock", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var ids = need.Select(n => n.Id).ToList();
+        var rows = await db.Materials.Where(m => ids.Contains(m.Id)).ToListAsync();
+        foreach (var m in rows)
+            m.UsedStock += need.First(n => n.Id == m.Id).Qty;
+
+        await db.SaveChangesAsync();
+        Snackbar.Add($"Stock updated for {rows.Count} material(s)", Severity.Success);
+    }
+
+    private string PerPc(decimal d) => Prefs.Current.Currency + d.ToString("0.00##", CultureInfo.InvariantCulture);
+}

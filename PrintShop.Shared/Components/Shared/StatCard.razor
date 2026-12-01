@@ -1,0 +1,56 @@
+﻿@using System.Globalization
+
+@if (!string.IsNullOrWhiteSpace(Href))
+{
+    <a class="ps-stat-link" href="@Href">@Card</a>
+}
+else
+{
+    @Card
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string Icon { get; set; } = Icons.Material.Rounded.Info;
+    [Parameter] public IEnumerable<decimal>? Spark { get; set; }
+    /// <summary>primary | success | warning | error | info</summary>
+    [Parameter] public string Tone { get; set; } = "primary";
+
+    private string? SparkPoints
+    {
+        get
+        {
+            var v = Spark?.ToList();
+            if (v is null || v.Count < 2) return null;
+            var max = v.Max();
+            if (max <= 0) return null;
+            return string.Join(" ", v.Select((y, i) =>
+            {
+                var px = (i * 100m / (v.Count - 1)).ToString("0.#", CultureInfo.InvariantCulture);
+                var py = (26m - y / max * 24m).ToString("0.#", CultureInfo.InvariantCulture);
+                return px + "," + py;
+            }));
+        }
+    }
+
+    private RenderFragment Card => @<div class="ps-card ps-stat ps-tone-@Tone">
+    <div class="ps-stat-icon"><MudIcon Icon="@Icon" /></div>
+    <div class="ps-stat-body">
+        <span class="ps-stat-title">@Title</span>
+        <span class="ps-stat-value">@Value</span>
+        @if (!string.IsNullOrWhiteSpace(Hint))
+                {
+        <span class="ps-stat-hint">@Hint</span>
+                }
+    </div>
+@if (SparkPoints is not null)
+    {
+    <svg class="ps-spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="@SparkPoints" />
+    </svg>
+    }
+</div>;
+}

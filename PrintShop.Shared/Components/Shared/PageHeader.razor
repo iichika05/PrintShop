@@ -1,0 +1,16 @@
+﻿<div class="ps-pagehead">
+    <div>
+        <h1 class="ps-title">@Title</h1>
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <p class="ps-subtitle">@Subtitle</p>
+        }
+    </div>
+    <div class="ps-pagehead-actions">@ChildContent</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

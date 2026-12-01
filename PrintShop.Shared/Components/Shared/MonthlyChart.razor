@@ -1,0 +1,38 @@
+﻿@using System.Globalization
+
+<div class="ps-chart" role="img" aria-label="Monthly sales and expenses">
+    @for (var i = 0; i < 12; i++)
+    {
+        var idx = i;
+        <div class="ps-chart-col" title="@Tip(idx)">
+            <div class="ps-chart-bars">
+                <i class="ps-bar-s" style="height:@(H(Sales[idx]))%"></i>
+                <i class="ps-bar-e" style="height:@(H(Expenses[idx]))%"></i>
+            </div>
+            <span class="ps-chart-lab">@Months[idx]</span>
+        </div>
+    }
+</div>
+<div class="ps-legend">
+    <span><span class="ps-dot ps-dot-s"></span>Sales</span>
+    <span><span class="ps-dot ps-dot-e"></span>Expenses</span>
+</div>
+
+@code {
+    [Parameter] public decimal[] Sales { get; set; } = new decimal[12];
+    [Parameter] public decimal[] Expenses { get; set; } = new decimal[12];
+    [Parameter] public string Currency { get; set; } = "";
+
+    private static readonly string[] Months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    private int H(decimal v)
+    {
+        var max = Math.Max(Sales.Max(), Expenses.Max());
+        if (max <= 0 || v <= 0) return 0;
+        return Math.Max(3, (int)Math.Round(v / max * 100));
+    }
+
+    private string Tip(int i) =>
+        $"{Months[i]} — sales {Currency}{Sales[i].ToString("N0", CultureInfo.InvariantCulture)}, " +
+        $"expenses {Currency}{Expenses[i].ToString("N0", CultureInfo.InvariantCulture)}";
+}

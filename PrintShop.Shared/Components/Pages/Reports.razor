@@ -1,0 +1,149 @@
+﻿@page "/reports"
+@using System.Globalization
+@using System.Text
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IJSRuntime JS
+@inject IPlatformService Platform
+
+<PageTitle>Reports</PageTitle>
+
+<PageHeader Title="Reports" Subtitle="@Subtitle">
+    <div class="ps-noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" ShowMonth="false" AvailableYears="_years" />
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Download"
+                   OnClick="ExportSalesAsync">Sales CSV</MudButton>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Download"
+                   OnClick="ExportExpensesAsync">Expenses CSV</MudButton>
+        @if (!Platform.IsNative) {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Print"
+                   OnClick="PrintAsync">Print</MudButton>
+        }
+    </div>
+</PageHeader>
+
+@if (_loading)
+{
+    <PageSkeleton Cards="3" Rows="6" />
+}
+else
+{
+    <div class="ps-stats">
+        <StatCard Title="Sales" Value="@Prefs.Money(_tSales)" Hint="@OrdersHint" Icon="@Icons.Material.Rounded.Payments" Tone="primary" />
+        <StatCard Title="Expenses" Value="@Prefs.Money(_tExp)" Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" />
+        <StatCard Title="@ResultTitle" Value="@Prefs.Money(_tSales - _tExp)" Hint="@MarginHint"
+                  Icon="@Icons.Material.Rounded.TrendingUp" Tone="@(_tSales >= _tExp ? "success" : "error")" />
+    </div>
+
+    <div class="ps-card ps-scroll" style="margin-top:12px">
+        <div class="ps-card-head"><b>Monthly summary</b><span class="ps-cell-sub">@_year</span></div>
+        <table class="ps-table">
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th class="num">Sales</th>
+                    <th class="num">Expenses</th>
+                    <th class="num">Profit / Loss</th>
+                    <th class="num">Margin</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < 12; i++)
+                {
+                    var m = i;
+                    var net = _mSales[m] - _mExp[m];
+                    <tr class="@(_mSales[m] == 0 && _mExp[m] == 0 ? "is-zero" : "")">
+                        <td>@MonthName(m + 1)</td>
+                        <td class="num">@Prefs.Money(_mSales[m])</td>
+                        <td class="num">@Prefs.Money(_mExp[m])</td>
+                        <td class="num @PL(net)">@Prefs.Money(net)</td>
+                        <td class="num">@Margin(_mSales[m], net)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td>Total</td>
+                    <td class="num">@Prefs.Money(_tSales)</td>
+                    <td class="num">@Prefs.Money(_tExp)</td>
+                    <td class="num @PL(_tSales - _tExp)">@Prefs.Money(_tSales - _tExp)</td>
+                    <td class="num">@Margin(_tSales, _tSales - _tExp)</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <div class="ps-dash">
+        <BreakdownCard Class="ps-s4" Title="Sales by payment mode" Currency="@Prefs.Current.Currency" Items="_byMode" />
+        <BreakdownCard Class="ps-s4" Title="Sales by seller" Currency="@Prefs.Current.Currency" Items="_bySeller" />
+        <BreakdownCard Class="ps-s4" Title="Sales by product type" Currency="@Prefs.Current.Currency" Items="_byType" />
+        <BreakdownCard Class="ps-s4" Title="Expenses by category" Currency="@Prefs.Current.Currency" Items="_expByCat" />
+        <BreakdownCard Class="ps-s4" Title="Top 10 services" Currency="@Prefs.Current.Currency" Items="_topServices" />
+        <BreakdownCard Class="ps-s4" Title="Top 10 customers" Currency="@Prefs.Current.Currency" Items="_topCustomers" />
+    </div>
+}
+
+@code {
+    private List<Sale> _sales = new();
+    private List<Expense> _expenses = new();
+    private List<int> _years = new();
+    private int _year = DateTime.Today.Year;
+    private bool _loading = true;
+    private decimal _tSales, _tExp;
+    private decimal[] _mSales = new decimal[12], _mExp = new decimal[12];
+    private List<(string Label, decimal Value)> _byMode = new(), _bySeller = new(), _byType = new(),
+        _expByCat = new(), _topServices = new(), _topCustomers = new();
+
+    private string Subtitle => $"Sales & expense summary · {_year}";
+    private string OrdersHint => $"{_sales.Count} orders";
+    private string ResultTitle => _tSales >= _tExp ? "Profit" : "Loss";
+    private string MarginHint => _tSales > 0 ? Margin(_tSales, _tSales - _tExp) + " margin" : "No sales yet";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+
+        var sd = await db.Sales.AsNoTracking().Select(s => s.Date).ToListAsync();
+        var ed = await db.Expenses.AsNoTracking().Select(e => e.Date).ToListAsync();
+        _years = sd.Concat(ed).Select(d => d.Year).Distinct().ToList();
+
+        var start = new DateTime(_year, 1, 1);
+        var end = start.AddYears(1);
+        _sales = await db.Sales.AsNoTracking().Where(s => s.Date >= start && s.Date < end).ToListAsync();
+        _expenses = await db.Expenses.AsNoTracking().Where(e => e.Date >= start && e.Date < end).ToListAsync();
+
+        _mSales = Enumerable.Range(1, 12).Select(m => _sales.Where(x => x.Date.Month == m).Sum(x => x.Total)).ToArray();
+        _mExp = Enumerable.Range(1, 12).Select(m => _expenses.Where(x => x.Date.Month == m).Sum(x => x.Total)).ToArray();
+        _tSales = _mSales.Sum();
+        _tExp = _mExp.Sum();
+
+        _byMode = Rollups.Group(_sales, x => x.PaymentMode, x => x.Total);
+        _bySeller = Rollups.Group(_sales, x => x.Seller, x => x.Total);
+        _byType = Rollups.Group(_sales, x => x.ProductType, x => x.Total);
+        _expByCat = Rollups.Group(_expenses, x => x.ExpenseType, x => x.Total, 12, "Uncategorized");
+        _topServices = Rollups.Group(_sales, x => x.OrderName, x => x.Total, 10);
+        _topCustomers = Rollups.Group(_sales.Where(x => x.CustomerName != "WALK-IN"), x => x.CustomerName, x => x.Total, 10);
+
+        _loading = false;
+    }
+
+    private Task ExportSalesAsync() =>
+    Platform.SaveFileAsync($"sales-{_year}.csv", Encoding.UTF8.GetBytes(CsvExport.Sales(_sales)), "text/csv");
+
+    private Task ExportExpensesAsync() =>
+        Platform.SaveFileAsync($"expenses-{_year}.csv", Encoding.UTF8.GetBytes(CsvExport.Expenses(_expenses)), "text/csv");
+
+    private Task PrintAsync() => Platform.PrintAsync();
+
+    private static string MonthName(int m) => CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(m);
+    private static string PL(decimal d) => d > 0 ? "ps-pos" : d < 0 ? "ps-neg" : "";
+
+    private static string Margin(decimal sales, decimal net) =>
+        sales > 0 ? (net / sales * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%" : "—";
+}

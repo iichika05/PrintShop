@@ -1,0 +1,199 @@
+﻿@page "/"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject ISnackbar Snackbar
+
+<PageTitle>Dashboard</PageTitle>
+
+<DashboardHero />
+
+<div class="ps-toolbar" style="margin-top:16px">
+    <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="Compute"
+                  AvailableYears="_years" />
+    <span class="ps-cell-sub">Showing @PeriodText</span>
+</div>
+
+@if (_loading)
+{
+    <PageSkeleton Cards="6" Rows="4" />
+}f
+else
+{
+    <div class="ps-stats">
+        <StatCard Title="Sales" Value="@Prefs.Money(_salesTotal)" Hint="@OrdersHint"
+              Icon="@Icons.Material.Rounded.Payments" Tone="primary" Href="/sales" Spark="_mSales" />
+        <StatCard Title="Expenses" Value="@Prefs.Money(_expTotal)" Hint="@ExpHint"
+              Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" Href="/expenses" Spark="_mExp" />
+        <StatCard Title="@ProfitTitle" Value="@Prefs.Money(_profit)" Hint="@MarginHint"
+                  Icon="@Icons.Material.Rounded.TrendingUp" Tone="@ProfitTone" Href="/reports" />
+        <StatCard Title="Average order" Value="@Prefs.Money(_avg)"
+                  Icon="@Icons.Material.Rounded.ShoppingCart" Tone="info" Href="/sales" />
+        <StatCard Title="Unpaid (all time)" Value="@Prefs.Money(_unpaidTotal)" Hint="@UnpaidHint"
+                  Icon="@Icons.Material.Rounded.Schedule" Tone="@(_unpaid.Count > 0 ? "warning" : "success")" Href="/sales" />
+        <StatCard Title="Low / out of stock" Value="@_lowItems.Count.ToString()"
+                  Icon="@Icons.Material.Rounded.Inventory2" Tone="@(_lowItems.Count > 0 ? "error" : "success")" Href="/inventory" />
+    </div>
+
+    <div class="ps-dash">
+        <div class="ps-card ps-s8">
+            <div class="ps-card-head"><b>Sales vs expenses</b><span class="ps-cell-sub">@_year</span></div>
+            <MonthlyChart Sales="_mSales" Expenses="_mExp" Currency="@Prefs.Current.Currency" />
+        </div>
+
+        <div class="ps-card ps-s4">
+            <div class="ps-card-head"><b>Unpaid orders</b><a class="ps-cell-sub" href="/sales">View all</a></div>
+            @if (_unpaid.Count == 0)
+            {
+                <div class="ps-empty-inline">Everything is paid. Nice!</div>
+            }
+            @foreach (var s in _unpaid.Take(6))
+            {
+                <div class="ps-mini">
+                    <div class="ps-cell-main">
+                        <b>@s.CustomerName</b>
+                        <span class="ps-cell-sub">@s.OrderName · @D(s.Date)</span>
+                    </div>
+                    <div class="ps-mini-right">
+                        <span class="ps-money">@Prefs.Money(s.Total)</span>
+                        <MudIconButton Icon="@Icons.Material.Rounded.CheckCircle" Size="Size.Small" Color="Color.Success"
+                                       OnClick="@(() => MarkPaidAsync(s))" aria-label="Mark as paid" />
+                    </div>
+                </div>
+            }
+        </div>
+
+        <BreakdownCard Class="ps-s4" Title="Top services" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_topServices" />
+        <BreakdownCard Class="ps-s4" Title="Top customers" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_topCustomers" />
+        <BreakdownCard Class="ps-s4" Title="Spending by category" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_expByCat" />
+
+        <div class="ps-card ps-s4">
+            <div class="ps-card-head"><b>Stock alerts</b><a class="ps-cell-sub" href="/inventory">Inventory</a></div>
+            @if (_lowItems.Count == 0)
+            {
+                <div class="ps-empty-inline">All materials are well stocked.</div>
+            }
+            @foreach (var m in _lowItems.Take(7))
+            {
+                var level = m.GetLevel(Prefs.Current.LowStockThreshold);
+                <div class="ps-mini">
+                    <div class="ps-cell-main">
+                        <b>@m.Name</b>
+                        <span class="ps-cell-sub">@Num(m.Remaining) of @Num(m.InitialStock) left</span>
+                    </div>
+                    <span class="@(level == StockLevel.Out ? "ps-badge ps-badge-out" : "ps-badge ps-badge-low")">@(level == StockLevel.Out ? "NO STOCK" : "LOW")</span>
+                </div>
+            }
+        </div>
+
+        <div class="ps-card ps-s8">
+            <div class="ps-card-head"><b>Recent sales</b><a class="ps-cell-sub" href="/sales">View all</a></div>
+            @if (_recent.Count == 0)
+            {
+                <div class="ps-empty-inline">No sales yet. Tap “New sale” to record your first one.</div>
+            }
+            @foreach (var s in _recent)
+            {
+                <div class="ps-mini">
+                    <div class="ps-cell-main">
+                        <b>@s.CustomerName</b>
+                        <span class="ps-cell-sub">@s.OrderName · @D(s.Date)</span>
+                    </div>
+                    <div class="ps-mini-right">
+                        <span class="ps-money">@Prefs.Money(s.Total)</span>
+                        <span class="@(s.Status == PaymentStatus.Paid ? "ps-badge ps-badge-ok" : "ps-badge ps-badge-low")">@(s.Status == PaymentStatus.Paid ? "PAID" : "UNPAID")</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<Sale> _sales = new(), _unpaid = new(), _recent = new();
+    private List<Expense> _expenses = new();
+    private List<Material> _lowItems = new();
+    private List<int> _years = new();
+    private int _year = DateTime.Today.Year, _month, _orders;
+    private bool _loading = true;
+    private decimal _salesTotal, _expTotal, _profit, _avg, _margin, _unpaidTotal;
+    private decimal[] _mSales = new decimal[12], _mExp = new decimal[12];
+    private List<(string Label, decimal Value)> _topServices = new(), _topCustomers = new(), _expByCat = new();
+
+    private string PeriodText => _month == 0
+        ? $"Year {_year}"
+        : $"{CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_month)} {_year}";
+    private string OrdersHint => $"{_orders} orders";
+    private string ExpHint => $"{_expenses.Count(e => _month == 0 || e.Date.Month == _month)} purchases";
+    private string ProfitTitle => _profit >= 0 ? "Profit" : "Loss";
+    private string ProfitTone => _profit >= 0 ? "success" : "error";
+    private string MarginHint => _salesTotal > 0 ? _margin.ToString("0.#", CultureInfo.InvariantCulture) + "% margin" : "No sales yet";
+    private string UnpaidHint => $"{_unpaid.Count} orders";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+
+        var sd = await db.Sales.AsNoTracking().Select(s => s.Date).ToListAsync();
+        var ed = await db.Expenses.AsNoTracking().Select(e => e.Date).ToListAsync();
+        _years = sd.Concat(ed).Select(d => d.Year).Distinct().ToList();
+
+        var start = new DateTime(_year, 1, 1);
+        var end = start.AddYears(1);
+        _sales = await db.Sales.AsNoTracking().Where(s => s.Date >= start && s.Date < end).ToListAsync();
+        _expenses = await db.Expenses.AsNoTracking().Where(e => e.Date >= start && e.Date < end).ToListAsync();
+
+        _unpaid = await db.Sales.AsNoTracking().Where(s => s.Status == PaymentStatus.NotPaid).OrderBy(s => s.Date).ToListAsync();
+        _unpaidTotal = _unpaid.Sum(s => s.Total);
+        _recent = await db.Sales.AsNoTracking().OrderByDescending(s => s.Date).ThenByDescending(s => s.Id).Take(6).ToListAsync();
+
+        var threshold = Prefs.Current.LowStockThreshold;
+        _lowItems = (await db.Materials.AsNoTracking().ToListAsync())
+            .Where(m => m.GetLevel(threshold) != StockLevel.Ok)
+            .OrderBy(m => m.Remaining).ToList();
+
+        Compute();
+        _loading = false;
+    }
+
+    private void Compute()
+    {
+        var s = _month == 0 ? _sales : _sales.Where(x => x.Date.Month == _month).ToList();
+        var e = _month == 0 ? _expenses : _expenses.Where(x => x.Date.Month == _month).ToList();
+
+        _salesTotal = s.Sum(x => x.Total);
+        _expTotal = e.Sum(x => x.Total);
+        _profit = _salesTotal - _expTotal;
+        _orders = s.Count;
+        _avg = _orders == 0 ? 0 : _salesTotal / _orders;
+        _margin = _salesTotal > 0 ? _profit / _salesTotal * 100 : 0;
+
+        _mSales = Enumerable.Range(1, 12).Select(m => _sales.Where(x => x.Date.Month == m).Sum(x => x.Total)).ToArray();
+        _mExp = Enumerable.Range(1, 12).Select(m => _expenses.Where(x => x.Date.Month == m).Sum(x => x.Total)).ToArray();
+
+        _topServices = Rollups.Group(s, x => x.OrderName, x => x.Total, 6);
+        _topCustomers = Rollups.Group(s.Where(x => x.CustomerName != "WALK-IN"), x => x.CustomerName, x => x.Total, 6);
+        _expByCat = Rollups.Group(e, x => x.ExpenseType, x => x.Total, 6, "Uncategorized");
+    }
+
+    private async Task MarkPaidAsync(Sale s)
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.Sales.FindAsync(s.Id);
+        if (entity is null) return;
+
+        entity.Status = PaymentStatus.Paid;
+        await db.SaveChangesAsync();
+        Snackbar.Add($"{entity.CustomerName} marked as paid", Severity.Success);
+        await LoadAsync();
+    }
+
+    private static string D(DateTime d) => d.ToString("MMM d", CultureInfo.InvariantCulture);
+    private static string Num(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+}

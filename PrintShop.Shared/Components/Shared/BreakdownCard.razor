@@ -1,0 +1,46 @@
+﻿@using System.Globalization
+
+<div class="ps-card @Class">
+    <div class="ps-card-head">
+        <b>@Title</b>
+        @if (!string.IsNullOrWhiteSpace(Hint))
+        {
+            <span class="ps-cell-sub">@Hint</span>
+        }
+    </div>
+
+    @if (Items.Count == 0)
+    {
+        <div class="ps-empty-inline">@EmptyText</div>
+    }
+    else
+    {
+        <div class="ps-breakdown">
+            @foreach (var it in Items)
+            {
+                <div class="ps-bar ps-bar-static">
+                    <span class="ps-bar-name" title="@it.Label">@it.Label</span>
+                    <div class="ps-meter"><i style="width:@(Pct(it.Value))%"></i></div>
+                    <span class="ps-money">@Fmt(it.Value)</span>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string Currency { get; set; } = "";
+    [Parameter] public string EmptyText { get; set; } = "No data for this period.";
+    [Parameter] public List<(string Label, decimal Value)> Items { get; set; } = new();
+
+    private int Pct(decimal v)
+    {
+        var max = Items.Count == 0 ? 0 : Items.Max(i => i.Value);
+        return max <= 0 ? 0 : (int)Math.Round(v / max * 100);
+    }
+
+    private string Fmt(decimal v) => Currency + v.ToString("N2", CultureInfo.InvariantCulture);
+}

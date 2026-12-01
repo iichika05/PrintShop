@@ -1,0 +1,54 @@
+﻿@inject AlertsService Alerts
+@inject SettingsService Prefs
+
+<section class="ps-hero">
+    <div style="position:relative;z-index:1;min-width:0">
+        <span class="ps-hero-eyebrow">@DateTime.Now.ToString("dddd, MMMM d")</span>
+        <h1 class="ps-hero-title">@Greeting</h1>
+        <p class="ps-hero-sub">@Summary</p>
+        <div class="ps-hero-actions">
+            <a class="ps-hbtn" href="/sales?new=1"><MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" />New sale</a>
+            <a class="ps-hbtn ghost" href="/expenses?new=1">Add expense</a>
+            <a class="ps-hbtn ghost" href="/costing/0">Costing</a>
+        </div>
+    </div>
+
+    <div class="ps-hero-side">
+        <div class="ps-ring" style="--p:@Percent"><span>@Percent%</span></div>
+        <div class="ps-hero-goal">
+            <span class="ps-hero-eyebrow">Today</span>
+            <b>@Prefs.Money(_a.TodaySales)</b>
+            <span style="font-size:.8125rem;opacity:.8">of @Prefs.Money(Prefs.Current.DailyGoal) goal · @_a.TodayOrders orders</span>
+        </div>
+    </div>
+</section>
+
+@code {
+    private AlertSummary _a = new(0, 0, 0, 0, 0, 0);
+
+    private string Greeting => (DateTime.Now.Hour switch
+    {
+        < 12 => "Good morning",
+        < 18 => "Good afternoon",
+        _ => "Good evening"
+    }) + "!";
+
+    private string Summary =>
+        $"{Prefs.Money(_a.TodaySales)} sold today · {_a.UnpaidCount} unpaid order(s) · {_a.LowStock + _a.OutOfStock} stock alert(s)";
+
+    private int Percent
+    {
+        get
+        {
+            var goal = Prefs.Current.DailyGoal;
+            return goal <= 0 ? 0 : (int)Math.Min(100m, Math.Round(_a.TodaySales / goal * 100m));
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        try { _a = await Alerts.GetAsync(); }
+        catch (Exception) { /* the hero is decoration; never break the dashboard */ }
+    }
+}

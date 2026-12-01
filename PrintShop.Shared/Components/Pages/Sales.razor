@@ -1,0 +1,291 @@
+﻿@page "/sales"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Sales</PageTitle>
+
+<PageHeader Title="Sales" Subtitle="@PeriodText">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+               OnClick="@(() => OpenAsync(null))">New sale</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <div class="ps-stats">
+        <StatCard Title="Sales" Value="@Cur(_total)" Hint="@OrdersHint" Icon="@Icons.Material.Rounded.Payments" Tone="primary" />
+        <StatCard Title="Collected" Value="@Cur(_paid)" Icon="@Icons.Material.Rounded.CheckCircle" Tone="success" />
+        <StatCard Title="Unpaid" Value="@Cur(_unpaid)" Hint="@UnpaidHint" Icon="@Icons.Material.Rounded.Schedule"
+                  Tone="@(_unpaid > 0 ? "warning" : "info")" />
+        <StatCard Title="Average order" Value="@Cur(_avg)" Icon="@Icons.Material.Rounded.TrendingUp" Tone="info" />
+    </div>
+
+    <div class="ps-toolbar">
+        <MudTextField T="string" @bind-Value="_search" @bind-Value:after="ApplyFilter" Class="ps-search"
+                      Placeholder="Search customer, order, remark…" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search"
+                      Immediate="true" DebounceInterval="200" Clearable="true" />
+
+        <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="ApplyFilter"
+                      AvailableYears="_years" />
+
+        @if (_sellers.Count > 1)
+        {
+            <select class="ps-select" @bind="_seller" @bind:after="ApplyFilter" aria-label="Seller">
+                <option value="">All sellers</option>
+                @foreach (var s in _sellers)
+                {
+                    <option value="@s">@s</option>
+                }
+            </select>
+        }
+
+        <div class="ps-seg-group">
+            <button type="button" class="@PaySeg(null)" @onclick="@(() => SetPay(null))">All</button>
+            <button type="button" class="@PaySeg(PaymentStatus.Paid)" @onclick="@(() => SetPay(PaymentStatus.Paid))">Paid</button>
+            <button type="button" class="@PaySeg(PaymentStatus.NotPaid)" @onclick="@(() => SetPay(PaymentStatus.NotPaid))">Unpaid</button>
+        </div>
+    </div>
+
+    @* ---------- desktop / tablet ---------- *@
+    <div class="ps-tablewrap">
+        <MudTable T="Sale" Items="_view" Dense="Prefs.Current.Compact" Hover="true" Elevation="0"
+                  Breakpoint="Breakpoint.None" RowsPerPage="15">
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="Sale" SortBy="@(new Func<Sale, object>(x => x.Date))">Date</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="Sale" SortBy="@(new Func<Sale, object>(x => x.CustomerName))">Customer</MudTableSortLabel></MudTh>
+                <MudTh>Order</MudTh>
+                <MudTh><MudTableSortLabel T="Sale" SortBy="@(new Func<Sale, object>(x => x.Total))">Total</MudTableSortLabel></MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh Class="ps-col-lg">Mode</MudTh>
+                <MudTh Class="ps-col-lg">Seller</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate Context="s">
+                <MudTd>@D(s.Date)</MudTd>
+                <MudTd><b>@s.CustomerName</b></MudTd>
+                <MudTd>
+                    <div class="ps-cell-main">
+                        <span>@s.OrderName</span>
+                        <span class="ps-cell-sub">@s.Quantity × @Cur(s.UnitPrice)@(string.IsNullOrWhiteSpace(s.Remark) ? "" : " · " + s.Remark)</span>
+                    </div>
+                </MudTd>
+                <MudTd><span class="ps-money">@Cur(s.Total)</span></MudTd>
+                <MudTd><span class="@StatusClass(s.Status)">@StatusText(s.Status)</span></MudTd>
+                <MudTd Class="ps-col-lg">@(s.PaymentMode ?? "—")</MudTd>
+                <MudTd Class="ps-col-lg">@(s.Seller ?? "—")</MudTd>
+                <MudTd>
+                    <div class="ps-actions">
+                        @if (s.Status == PaymentStatus.NotPaid)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Rounded.CheckCircle" Size="Size.Small" Color="Color.Success"
+                                           OnClick="@(() => MarkPaidAsync(s))" aria-label="Mark as paid" />
+                        }
+                        <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small"
+                                       OnClick="@(() => OpenAsync(s))" aria-label="Edit" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" Color="Color.Error"
+                                       OnClick="@(() => DeleteAsync(s))" aria-label="Delete" />
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <div class="ps-empty-inline">No sales found for this period.</div>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="@(new int[] { 10, 15, 25, 50 })" />
+            </PagerContent>
+        </MudTable>
+    </div>
+
+    @* ---------- phone ---------- *@
+    <div class="ps-mlist">
+        @foreach (var s in _view)
+        {
+            <div class="ps-mcard">
+                <div class="ps-mcard-top">
+                    <div class="ps-cell-main">
+                        <b>@s.CustomerName</b>
+                        <span class="ps-cell-sub">@s.OrderName</span>
+                    </div>
+                    <div class="ps-amount">
+                        <b>@Cur(s.Total)</b>
+                        <span class="@StatusClass(s.Status)">@StatusText(s.Status)</span>
+                    </div>
+                </div>
+                <div class="ps-cell-sub">@Meta(s)</div>
+                <div class="ps-actions">
+                    @if (s.Status == PaymentStatus.NotPaid)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Rounded.CheckCircle" Color="Color.Success"
+                                       OnClick="@(() => MarkPaidAsync(s))" aria-label="Mark as paid" />
+                    }
+                    <MudIconButton Icon="@Icons.Material.Rounded.Edit" OnClick="@(() => OpenAsync(s))" aria-label="Edit" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.Delete" Color="Color.Error"
+                                   OnClick="@(() => DeleteAsync(s))" aria-label="Delete" />
+                </div>
+            </div>
+        }
+        @if (_view.Count == 0)
+        {
+            <div class="ps-empty-inline">No sales found for this period.</div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "new")] public string? NewParam { get; set; }
+
+    private List<Sale> _items = new();
+    private List<Sale> _view = new();
+    private List<int> _years = new();
+    private List<string> _sellers = new();
+    private int _year = DateTime.Today.Year;
+    private int _month;
+    private string? _search;
+    private string _seller = "";
+    private PaymentStatus? _pay;
+    private bool _loading = true, _openRequested;
+    private decimal _total, _paid, _unpaid, _avg;
+    private int _unpaidCount;
+
+    private string PeriodText => _month == 0
+        ? $"Year {_year}"
+        : $"{CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_month)} {_year}";
+    private string OrdersHint => $"{_view.Count} orders";
+    private string UnpaidHint => $"{_unpaidCount} unpaid orders";
+
+    protected override void OnParametersSet()
+    {
+        if (NewParam == "1") _openRequested = true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_openRequested) return;
+        _openRequested = false;
+        Nav.NavigateTo("/sales", replace: true);   // so a refresh doesn't reopen the form
+        await OpenAsync(null);
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+
+        var dates = await db.Sales.AsNoTracking().Select(s => s.Date).ToListAsync();
+        _years = dates.Select(d => d.Year).Distinct().ToList();
+
+        var start = new DateTime(_year, 1, 1);
+        var end = start.AddYears(1);
+        _items = await db.Sales.AsNoTracking()
+            .Where(s => s.Date >= start && s.Date < end)
+            .OrderByDescending(s => s.Date).ThenByDescending(s => s.Id)
+            .ToListAsync();
+
+        _sellers = _items.Select(s => s.Seller).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s).ToList();
+        if (_seller.Length > 0 && !_sellers.Contains(_seller, StringComparer.OrdinalIgnoreCase)) _seller = "";
+
+        ApplyFilter();
+        _loading = false;
+    }
+
+    private void ApplyFilter()
+    {
+        var q = (_search ?? "").Trim();
+        _view = _items.Where(s =>
+                (_month == 0 || s.Date.Month == _month) &&
+                (_pay is null || s.Status == _pay) &&
+                (_seller.Length == 0 || string.Equals(s.Seller, _seller, StringComparison.OrdinalIgnoreCase)) &&
+                (q.Length == 0 || Has(s.CustomerName, q) || Has(s.OrderName, q) || Has(s.Remark, q) || Has(s.PaymentMode, q)))
+            .ToList();
+
+        _total = _view.Sum(s => s.Total);
+        _paid = _view.Where(s => s.Status == PaymentStatus.Paid).Sum(s => s.Total);
+        _unpaid = _total - _paid;
+        _unpaidCount = _view.Count(s => s.Status == PaymentStatus.NotPaid);
+        _avg = _view.Count == 0 ? 0 : _total / _view.Count;
+    }
+
+    private void SetPay(PaymentStatus? p)
+    {
+        _pay = p;
+        ApplyFilter();
+    }
+
+    private async Task OpenAsync(Sale? source)
+    {
+        var parameters = new DialogParameters<SaleDialog>();
+        parameters.Add(x => x.Source, source);
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<SaleDialog>(source is null ? "New sale" : "Edit sale", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false } r) return;
+
+        await LoadAsync();
+        if (r.Data as string == "again") await OpenAsync(null);
+    }
+
+    private async Task MarkPaidAsync(Sale s)
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.Sales.FindAsync(s.Id);
+        if (entity is null) return;
+
+        entity.Status = PaymentStatus.Paid;
+        await db.SaveChangesAsync();
+        Snackbar.Add($"{entity.CustomerName} marked as paid", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Sale s)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Delete the sale for \"{s.CustomerName}\" ({Cur(s.Total)})? This cannot be undone.");
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete sale", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.Sales.FindAsync(s.Id);
+        if (entity is not null)
+        {
+            db.Sales.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        Snackbar.Add("Sale deleted", Severity.Success);
+        await LoadAsync();
+    }
+
+    // ----- helpers -----
+    private string PaySeg(PaymentStatus? p) => _pay == p ? "ps-seg is-on" : "ps-seg";
+
+    private static bool Has(string? value, string q) =>
+        value?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string StatusClass(PaymentStatus s) => s == PaymentStatus.Paid ? "ps-badge ps-badge-ok" : "ps-badge ps-badge-low";
+    private static string StatusText(PaymentStatus s) => s == PaymentStatus.Paid ? "PAID" : "UNPAID";
+
+    private static string D(DateTime d) => d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+    private string Cur(decimal d) => Prefs.Current.Currency + d.ToString("N2", CultureInfo.InvariantCulture);
+
+    private string Meta(Sale s) => string.Join(" · ", new[]
+    {
+        D(s.Date), $"{s.Quantity} × {Cur(s.UnitPrice)}", s.PaymentMode, s.Seller
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}

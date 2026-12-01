@@ -1,0 +1,324 @@
+﻿@page "/inventory"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Inventory</PageTitle>
+
+<PageHeader Title="Inventory" Subtitle="Materials, stock levels and supplier info">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+               OnClick="@(() => OpenAsync(null))">Add material</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <div class="ps-stats">
+        <StatCard Title="Materials" Value="@_items.Count.ToString()" Icon="@Icons.Material.Rounded.Inventory2" Tone="primary" />
+        <StatCard Title="Low stock" Value="@_low.ToString()" Hint="@LowHint" Icon="@Icons.Material.Rounded.Warning" Tone="warning" />
+        <StatCard Title="No stock" Value="@_out.ToString()" Icon="@Icons.Material.Rounded.Block" Tone="error" />
+        <StatCard Title="Stock value" Value="@Cur(_stockValue)" Hint="Remaining × per-piece cost"
+                  Icon="@Icons.Material.Rounded.AccountBalanceWallet" Tone="success" />
+    </div>
+
+    @if (_items.Count == 0)
+    {
+        <div class="ps-empty" style="margin-top:16px">
+            <MudIcon Icon="@Icons.Material.Rounded.Inventory2" Size="Size.Large" />
+            <div>No materials yet. Add your first paper, ink or supply item.</div>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => OpenAsync(null))">Add material</MudButton>
+        </div>
+    }
+    else
+    {
+        <div class="ps-toolbar">
+            <MudTextField T="string" @bind-Value="_search" @bind-Value:after="ApplyFilter" Class="ps-search"
+                          Placeholder="Search name, brand, size…" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search"
+                          Immediate="true" DebounceInterval="200" Clearable="true" />
+
+            <select class="ps-select" @bind="_category" @bind:after="ApplyFilter">
+                <option value="">All categories</option>
+                @foreach (var c in _categories)
+                {
+                    <option value="@c">@c</option>
+                }
+            </select>
+
+            <div class="ps-seg-group">
+                <button type="button" class="@SegClass(null)" @onclick="@(() => SetStatus(null))">All</button>
+                <button type="button" class="@SegClass(StockLevel.Ok)" @onclick="@(() => SetStatus(StockLevel.Ok))">OK</button>
+                <button type="button" class="@SegClass(StockLevel.Low)" @onclick="@(() => SetStatus(StockLevel.Low))">Low</button>
+                <button type="button" class="@SegClass(StockLevel.Out)" @onclick="@(() => SetStatus(StockLevel.Out))">No stock</button>
+            </div>
+        </div>
+
+        @* ---------- desktop / tablet ---------- *@
+        <div class="ps-tablewrap">
+            <MudTable T="Material" Items="_view" Dense="Prefs.Current.Compact" Hover="true" Elevation="0"
+                      Breakpoint="Breakpoint.None" RowsPerPage="15">
+                <HeaderContent>
+                    <MudTh><MudTableSortLabel T="Material" SortBy="@(new Func<Material, object>(x => x.Name))">Material</MudTableSortLabel></MudTh>
+                    <MudTh>Size</MudTh>
+                    <MudTh Class="ps-col-lg">Brand</MudTh>
+                    <MudTh>Pack</MudTh>
+                    <MudTh><MudTableSortLabel T="Material" SortBy="@(new Func<Material, object>(x => x.PricePerPiece))">Per piece</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="Material" SortBy="@(new Func<Material, object>(x => x.Remaining))">Stock</MudTableSortLabel></MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh Class="ps-col-lg">Bought at</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate Context="m">
+                    <MudTd>
+                        <div class="ps-cell-main">
+                            <b>@m.Name</b>
+                            <span class="ps-cell-sub">@Sub(m)</span>
+                        </div>
+                    </MudTd>
+                    <MudTd>@(m.Size ?? "—")</MudTd>
+                    <MudTd Class="ps-col-lg">@(m.Brand ?? "—")</MudTd>
+                    <MudTd>
+                        <div class="ps-cell-main" style="min-width:0">
+                            <b>@Cur(m.PackPrice)</b>
+                            <span class="ps-cell-sub">@Num(m.PackQty) per pack</span>
+                        </div>
+                    </MudTd>
+                    <MudTd>@PerPc(m.PricePerPiece)</MudTd>
+                    <MudTd>
+                        <div class="ps-stock">
+                            <span>@Num(m.Remaining) / @Num(m.InitialStock)</span>
+                            <div class="@MeterClass(Level(m))"><i style="width:@(Pct(m))%"></i></div>
+                        </div>
+                    </MudTd>
+                    <MudTd><span class="@BadgeClass(Level(m))">@BadgeText(Level(m))</span></MudTd>
+                    <MudTd Class="ps-col-lg">@(m.WhereBought ?? "—")</MudTd>
+                    <MudTd>
+                        <div class="ps-actions">
+                            @if (IsUrl(m.SupplierLink))
+                            {
+                                <MudIconButton Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small"
+                                               Href="@m.SupplierLink" Target="_blank" aria-label="Open supplier link" />
+                            }
+                            <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small"
+                                           OnClick="@(() => OpenAsync(m))" aria-label="Edit" />
+                            <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => DeleteAsync(m))" aria-label="Delete" />
+                        </div>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <div class="ps-empty-inline">No materials match your filters.</div>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="@(new int[] { 10, 15, 25, 50 })" />
+                </PagerContent>
+            </MudTable>
+        </div>
+
+        @* ---------- phone ---------- *@
+        <div class="ps-mlist">
+            @foreach (var m in _view)
+            {
+                var level = Level(m);
+                <div class="ps-mcard">
+                    <div class="ps-mcard-top">
+                        <div class="ps-cell-main">
+                            <b>@m.Name</b>
+                            <span class="ps-cell-sub">@Sub(m)</span>
+                        </div>
+                        <span class="@BadgeClass(level)">@BadgeText(level)</span>
+                    </div>
+
+                    <div class="ps-mcard-grid">
+                        <div><span class="ps-cell-sub">Size</span><b>@(m.Size ?? "—")</b></div>
+                        <div><span class="ps-cell-sub">Pack</span><b>@Cur(m.PackPrice)</b></div>
+                        <div><span class="ps-cell-sub">Per piece</span><b>@PerPc(m.PricePerPiece)</b></div>
+                    </div>
+
+                    <div class="ps-stock">
+                        <span>@Num(m.Remaining) of @Num(m.InitialStock) left</span>
+                        <div class="@MeterClass(level)"><i style="width:@(Pct(m))%"></i></div>
+                    </div>
+
+                    <div class="ps-actions">
+                        @if (IsUrl(m.SupplierLink))
+                        {
+                            <MudIconButton Icon="@Icons.Material.Rounded.OpenInNew" Href="@m.SupplierLink" Target="_blank"
+                                           aria-label="Open supplier link" />
+                        }
+                        <MudIconButton Icon="@Icons.Material.Rounded.Edit" OnClick="@(() => OpenAsync(m))" aria-label="Edit" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Delete" Color="Color.Error"
+                                       OnClick="@(() => DeleteAsync(m))" aria-label="Delete" />
+                    </div>
+                </div>
+            }
+            @if (_view.Count == 0)
+            {
+                <div class="ps-empty-inline">No materials match your filters.</div>
+            }
+        </div>
+    }
+}
+
+@code {
+
+    private List<Material> _items = new();
+    private List<Material> _view = new();
+    private List<string> _categories = new();
+    private string? _search;
+    private string _category = "";
+    private StockLevel? _status;      // null = All
+    private bool _loading = true;
+    private decimal _stockValue;
+    private int _low, _out;
+
+    private decimal Threshold => Prefs.Current.LowStockThreshold;
+    private string LowHint => $"{Threshold:0.##} or fewer left";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _items = await db.Materials.AsNoTracking().OrderBy(x => x.Name).ToListAsync();
+
+        _categories = _items.Select(x => x.Category)
+            .Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c).ToList();
+
+        _low = _items.Count(m => Level(m) == StockLevel.Low);
+        _out = _items.Count(m => Level(m) == StockLevel.Out);
+        _stockValue = _items.Sum(m => Math.Max(m.Remaining, 0) * m.PricePerPiece);
+
+        if (_category.Length > 0 && !_categories.Contains(_category, StringComparer.OrdinalIgnoreCase))
+            _category = "";
+
+        ApplyFilter();
+        _loading = false;
+    }
+
+    private void ApplyFilter()
+    {
+        var q = (_search ?? "").Trim();
+        _view = _items.Where(m =>
+                (_category.Length == 0 || string.Equals(m.Category, _category, StringComparison.OrdinalIgnoreCase)) &&
+                (_status is null || Level(m) == _status) &&
+                (q.Length == 0 || Has(m.Name, q) || Has(m.Brand, q) || Has(m.Category, q) ||
+                                  Has(m.Type, q) || Has(m.Size, q) || Has(m.WhereBought, q)))
+            .ToList();
+    }
+
+    private void SetStatus(StockLevel? status)
+    {
+        _status = status;
+        ApplyFilter();
+    }
+
+    private async Task OpenAsync(Material? source)
+    {
+        var parameters = new DialogParameters<MaterialDialog>();
+        parameters.Add(x => x.Source, source);
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<MaterialDialog>(source is null ? "Add material" : "Edit material", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false }) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Material m)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Delete \"{m.Name}\"? This cannot be undone.");
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete material", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        try
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            var entity = await db.Materials.FindAsync(m.Id);
+            if (entity is not null)
+            {
+                db.Materials.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            Snackbar.Add("Material deleted", Severity.Success);
+            await LoadAsync();
+        }
+        catch (DbUpdateException)
+        {
+            Snackbar.Add("This material is used in a costing sheet and can't be deleted.", Severity.Warning);
+        }
+    }
+
+    // ----- helpers -----
+    private StockLevel Level(Material m) => m.GetLevel(Threshold);
+
+    private string SegClass(StockLevel? s) => _status == s ? "ps-seg is-on" : "ps-seg";
+
+    private static bool Has(string? value, string q) =>
+        value?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string Sub(Material m) =>
+        string.Join(" · ", new[] { m.Category, m.Type }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private static string BadgeClass(StockLevel l) => l switch
+    {
+        StockLevel.Out => "ps-badge ps-badge-out",
+        StockLevel.Low => "ps-badge ps-badge-low",
+        _ => "ps-badge ps-badge-ok"
+    };
+
+    private static string BadgeText(StockLevel l) => l switch
+    {
+        StockLevel.Out => "NO STOCK",
+        StockLevel.Low => "LOW STOCK",
+        _ => "OK"
+    };
+
+    private static string MeterClass(StockLevel l) => l switch
+    {
+        StockLevel.Out => "ps-meter is-out",
+        StockLevel.Low => "ps-meter is-low",
+        _ => "ps-meter"
+    };
+
+    private static int Pct(Material m) =>
+        m.InitialStock <= 0 ? 0 : (int)Math.Clamp(Math.Round(m.Remaining / m.InitialStock * 100), 0, 100);
+
+    private static bool IsUrl(string? s) =>
+        Uri.TryCreate(s, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+
+    private static string Num(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+    private string Cur(decimal d) => Prefs.Current.Currency + d.ToString("N2", CultureInfo.InvariantCulture);
+    private string PerPc(decimal d) => Prefs.Current.Currency + d.ToString("0.00##", CultureInfo.InvariantCulture);
+
+    [Parameter, SupplyParameterFromQuery(Name = "new")] public string? NewParam { get; set; }
+    private bool _openRequested;
+
+    protected override void OnParametersSet()
+    {
+        if (NewParam == "1") _openRequested = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_openRequested) return;
+        _openRequested = false;
+        Nav.NavigateTo("/inventory", replace: true);   // "/inventory" in Inventory.razor
+        await OpenAsync(null);
+    }
+}

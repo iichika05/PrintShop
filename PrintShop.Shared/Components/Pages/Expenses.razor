@@ -1,0 +1,278 @@
+﻿@page "/expenses"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Expenses</PageTitle>
+
+<PageHeader Title="Expenses" Subtitle="@PeriodText">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+               OnClick="@(() => OpenAsync(null))">Add expense</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <div class="ps-stats">
+        <StatCard Title="Total spent" Value="@Cur(_total)" Hint="@PeriodText" Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" />
+        <StatCard Title="Purchases" Value="@_view.Count.ToString()" Icon="@Icons.Material.Rounded.ShoppingCart" Tone="primary" />
+        <StatCard Title="Top category" Value="@TopName" Hint="@TopHint" Icon="@Icons.Material.Rounded.Category" Tone="info" />
+        <StatCard Title="Average purchase" Value="@Cur(_avg)" Icon="@Icons.Material.Rounded.TrendingUp" Tone="success" />
+    </div>
+
+    <div class="ps-toolbar">
+        <MudTextField T="string" @bind-Value="_search" @bind-Value:after="ApplyFilter" Class="ps-search"
+                      Placeholder="Search item, supplier, remark…" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search"
+                      Immediate="true" DebounceInterval="200" Clearable="true" />
+
+        <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="ApplyFilter"
+                      AvailableYears="_years" />
+
+        <select class="ps-select" @bind="_type" @bind:after="ApplyFilter" aria-label="Expense type">
+            <option value="">All types</option>
+            @foreach (var t in _types)
+            {
+                <option value="@t">@t</option>
+            }
+        </select>
+    </div>
+
+    @if (_breakdown.Count > 0)
+    {
+        <div class="ps-card">
+            <div class="ps-cell-sub">By category · tap one to filter</div>
+            <div class="ps-breakdown">
+                @foreach (var b in _breakdown)
+                {
+                    <button type="button" class="@(_type == b.Type ? "ps-bar is-on" : "ps-bar")" @onclick="@(() => ToggleType(b.Type))">
+                        <span class="ps-bar-name">@b.Type</span>
+                        <div class="ps-meter"><i style="width:@(BarPct(b.Total))%"></i></div>
+                        <span class="ps-money">@Cur(b.Total)</span>
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    @* ---------- desktop / tablet ---------- *@
+    <div class="ps-tablewrap" style="margin-top:12px">
+        <MudTable T="Expense" Items="_view" Dense="Prefs.Current.Compact" Hover="true" Elevation="0"
+                  Breakpoint="Breakpoint.None" RowsPerPage="15">
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="Expense" SortBy="@(new Func<Expense, object>(x => x.Date))">Date</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="Expense" SortBy="@(new Func<Expense, object>(x => x.Name))">Item</MudTableSortLabel></MudTh>
+                <MudTh>Qty × cost</MudTh>
+                <MudTh><MudTableSortLabel T="Expense" SortBy="@(new Func<Expense, object>(x => x.Total))">Total</MudTableSortLabel></MudTh>
+                <MudTh Class="ps-col-lg">Supplier</MudTh>
+                <MudTh Class="ps-col-lg">By</MudTh>
+                <MudTh Class="ps-col-lg">Mode</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate Context="x">
+                <MudTd>@D(x.Date)</MudTd>
+                <MudTd>
+                    <div class="ps-cell-main">
+                        <b>@x.Name</b>
+                        <span class="ps-cell-sub">@Cat(x)@(string.IsNullOrWhiteSpace(x.Remark) ? "" : " · " + x.Remark)</span>
+                    </div>
+                </MudTd>
+                <MudTd>@x.Quantity × @Cur(x.UnitCost)</MudTd>
+                <MudTd><span class="ps-money">@Cur(x.Total)</span></MudTd>
+                <MudTd Class="ps-col-lg">@(x.Supplier ?? "—")</MudTd>
+                <MudTd Class="ps-col-lg">@(x.PurchasedBy ?? "—")</MudTd>
+                <MudTd Class="ps-col-lg">@(x.PaymentMode ?? "—")</MudTd>
+                <MudTd>
+                    <div class="ps-actions">
+                        <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small"
+                                       OnClick="@(() => OpenAsync(x))" aria-label="Edit" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" Color="Color.Error"
+                                       OnClick="@(() => DeleteAsync(x))" aria-label="Delete" />
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <div class="ps-empty-inline">No expenses found for this period.</div>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="@(new int[] { 10, 15, 25, 50 })" />
+            </PagerContent>
+        </MudTable>
+    </div>
+
+    @* ---------- phone ---------- *@
+    <div class="ps-mlist">
+        @foreach (var x in _view)
+        {
+            <div class="ps-mcard">
+                <div class="ps-mcard-top">
+                    <div class="ps-cell-main">
+                        <b>@x.Name</b>
+                        <span class="ps-cell-sub">@Cat(x)</span>
+                    </div>
+                    <div class="ps-amount"><b>@Cur(x.Total)</b></div>
+                </div>
+                <div class="ps-cell-sub">@Meta(x)</div>
+                <div class="ps-actions">
+                    <MudIconButton Icon="@Icons.Material.Rounded.Edit" OnClick="@(() => OpenAsync(x))" aria-label="Edit" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.Delete" Color="Color.Error"
+                                   OnClick="@(() => DeleteAsync(x))" aria-label="Delete" />
+                </div>
+            </div>
+        }
+        @if (_view.Count == 0)
+        {
+            <div class="ps-empty-inline">No expenses found for this period.</div>
+        }
+    </div>
+}
+
+@code {
+    private List<Expense> _items = new();
+    private List<Expense> _view = new();
+    private List<int> _years = new();
+    private List<string> _types = new();
+    private List<(string Type, decimal Total)> _breakdown = new();
+    private int _year = DateTime.Today.Year;
+    private int _month;
+    private string? _search;
+    private string _type = "";
+    private bool _loading = true;
+    private decimal _total, _avg;
+
+    private string PeriodText => _month == 0
+        ? $"Year {_year}"
+        : $"{CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_month)} {_year}";
+    private string TopName => _breakdown.Count > 0 ? _breakdown[0].Type : "—";
+    private string TopHint => _breakdown.Count > 0 ? Cur(_breakdown[0].Total) : "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+
+        var dates = await db.Expenses.AsNoTracking().Select(x => x.Date).ToListAsync();
+        _years = dates.Select(d => d.Year).Distinct().ToList();
+
+        var start = new DateTime(_year, 1, 1);
+        var end = start.AddYears(1);
+        _items = await db.Expenses.AsNoTracking()
+            .Where(x => x.Date >= start && x.Date < end)
+            .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id)
+            .ToListAsync();
+
+        _types = _items.Select(Cat).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t).ToList();
+        if (_type.Length > 0 && !_types.Contains(_type, StringComparer.OrdinalIgnoreCase)) _type = "";
+
+        ApplyFilter();
+        _loading = false;
+    }
+
+    private void ApplyFilter()
+    {
+        var q = (_search ?? "").Trim();
+
+        var baseSet = _items.Where(x =>
+                (_month == 0 || x.Date.Month == _month) &&
+                (q.Length == 0 || Has(x.Name, q) || Has(x.ExpenseType, q) || Has(x.Supplier, q) ||
+                                  Has(x.PurchasedBy, q) || Has(x.Remark, q)))
+            .ToList();
+
+        _breakdown = baseSet.GroupBy(Cat)
+            .Select(g => (Type: g.Key, Total: g.Sum(x => x.Total)))
+            .OrderByDescending(x => x.Total)
+            .ToList();
+
+        _view = baseSet.Where(x => _type.Length == 0 || string.Equals(Cat(x), _type, StringComparison.OrdinalIgnoreCase)).ToList();
+        _total = _view.Sum(x => x.Total);
+        _avg = _view.Count == 0 ? 0 : _total / _view.Count;
+    }
+
+    private void ToggleType(string t)
+    {
+        _type = string.Equals(_type, t, StringComparison.OrdinalIgnoreCase) ? "" : t;
+        ApplyFilter();
+    }
+
+    private async Task OpenAsync(Expense? source)
+    {
+        var parameters = new DialogParameters<ExpenseDialog>();
+        parameters.Add(x => x.Source, source);
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ExpenseDialog>(source is null ? "Add expense" : "Edit expense", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false } r) return;
+
+        await LoadAsync();
+        if (r.Data as string == "again") await OpenAsync(null);
+    }
+
+    private async Task DeleteAsync(Expense x)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Delete \"{x.Name}\" ({Cur(x.Total)})? This cannot be undone.");
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete expense", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.Expenses.FindAsync(x.Id);
+        if (entity is not null)
+        {
+            db.Expenses.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        Snackbar.Add("Expense deleted", Severity.Success);
+        await LoadAsync();
+    }
+
+    // ----- helpers -----
+    private static string Cat(Expense x) => string.IsNullOrWhiteSpace(x.ExpenseType) ? "Uncategorized" : x.ExpenseType!;
+
+    private int BarPct(decimal total)
+    {
+        var max = _breakdown.Count == 0 ? 0 : _breakdown.Max(b => b.Total);
+        return max <= 0 ? 0 : (int)Math.Round(total / max * 100);
+    }
+
+    private static bool Has(string? value, string q) =>
+        value?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string D(DateTime d) => d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+    private string Cur(decimal d) => Prefs.Current.Currency + d.ToString("N2", CultureInfo.InvariantCulture);
+
+    private string Meta(Expense x) => string.Join(" · ", new[]
+    {
+        D(x.Date), $"{x.Quantity} × {Cur(x.UnitCost)}", x.Supplier, x.PurchasedBy
+    }.Where(v => !string.IsNullOrWhiteSpace(v)));
+
+    [Parameter, SupplyParameterFromQuery(Name = "new")] public string? NewParam { get; set; }
+    private bool _openRequested;
+
+    protected override void OnParametersSet()
+    {
+        if (NewParam == "1") _openRequested = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_openRequested) return;
+        _openRequested = false;
+        Nav.NavigateTo("/expenses", replace: true);   // "/inventory" in Inventory.razor
+        await OpenAsync(null);
+    }
+}

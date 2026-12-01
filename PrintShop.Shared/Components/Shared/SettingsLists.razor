@@ -1,0 +1,251 @@
+﻿@inject IDbContextFactory<AppDbContext> Factory
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<div class="ps-groups">
+    @foreach (var g in Groups)
+    {
+        <button type="button" class="@(_group == g.Key ? "ps-chipbtn is-on" : "ps-chipbtn")"
+                @onclick="@(() => SelectAsync(g.Key))">
+            @g.Title
+        </button>
+    }
+</div>
+
+<div class="ps-card">
+    <div class="ps-card-head"><b>@Current.Title</b><span class="ps-cell-sub">@Current.Help</span></div>
+
+    <div class="ps-addrow">
+        <input class="ps-input" placeholder="Add a new value…" maxlength="120"
+               @bind="_new" @bind:event="oninput" @onkeydown="OnAddKey" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddAsync">Add</MudButton>
+    </div>
+
+    @if (_items.Count == 0)
+    {
+        <div class="ps-empty-inline">Nothing here yet.</div>
+    }
+
+    @for (var i = 0; i < _items.Count; i++)
+    {
+        var idx = i;
+        var it = _items[i];
+        <div class="@(it.IsActive ? "ps-litem" : "ps-litem is-off")">
+            @if (_editId == it.Id)
+            {
+                <input class="ps-input" maxlength="120" @bind="_editValue" @bind:event="oninput"
+                       @onkeydown="@((KeyboardEventArgs e) => OnEditKey(e, it))" />
+                <MudIconButton Icon="@Icons.Material.Rounded.Check" Color="Color.Success" Size="Size.Small"
+                               OnClick="@(() => SaveEditAsync(it))" aria-label="Save" />
+                <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="CancelEdit" aria-label="Cancel" />
+            }
+            else
+            {
+                <span class="ps-litem-name">@it.Value</span>
+                <MudIconButton Icon="@Icons.Material.Rounded.ArrowUpward" Size="Size.Small" Disabled="@(idx == 0)"
+                               OnClick="@(() => MoveAsync(idx, -1))" aria-label="Move up" />
+                <MudIconButton Icon="@Icons.Material.Rounded.ArrowDownward" Size="Size.Small" Disabled="@(idx == _items.Count - 1)"
+                               OnClick="@(() => MoveAsync(idx, 1))" aria-label="Move down" />
+                <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small"
+                               OnClick="@(() => BeginEdit(it))" aria-label="Rename" />
+                <MudIconButton Icon="@(it.IsActive? Icons.Material.Rounded.Visibility : Icons.Material.Rounded.VisibilityOff)" Size="Size.Small"
+                               OnClick="@(() => ToggleAsync(it))" aria-label="Show or hide" />
+                <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" Color="Color.Error"
+                               OnClick="@(() => DeleteAsync(it))" aria-label="Delete" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly (string Key, string Title, string Help)[] Groups =
+    [
+        (LookupGroups.Seller, "Sellers & buyers", "Who sells or purchases (e.g. RML, AS)"),
+        (LookupGroups.PaymentMode, "Payment modes", "Cash, GCash, bank transfer…"),
+        (LookupGroups.ProductType, "Product types", "Physical product, template…"),
+        (LookupGroups.ExpenseType, "Expense types", "Tools, supplies, utilities…"),
+        (LookupGroups.MaterialCategory, "Material categories", "Photo paper, sticker paper…"),
+        (LookupGroups.MaterialType, "Material types", "Glossy, matte, plain…"),
+        (LookupGroups.PaperSize, "Sizes", "A4, Legal, Letter…"),
+        (LookupGroups.PurchasedFrom, "Stores & suppliers", "Where you buy materials"),
+        (LookupGroups.ServiceCategory, "Service categories", "Groups in your price list"),
+    ];
+
+    private string _group = LookupGroups.Seller;
+    private List<LookupItem> _items = new();
+    private string _new = "", _editValue = "";
+    private int _editId;
+
+    private (string Key, string Title, string Help) Current => Groups.First(g => g.Key == _group);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task SelectAsync(string key)
+    {
+        _group = key;
+        _editId = 0;
+        _new = "";
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _items = await db.LookupItems.AsNoTracking()
+            .Where(x => x.GroupName == _group)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Value).ToListAsync();
+    }
+
+    private async Task OnAddKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        var value = (_new ?? "").Trim();
+        if (value.Length == 0) return;
+        if (_items.Any(x => string.Equals(x.Value, value, StringComparison.OrdinalIgnoreCase)))
+        {
+            Snackbar.Add("That value already exists.", Severity.Warning);
+            return;
+        }
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var max = await db.LookupItems.Where(x => x.GroupName == _group).MaxAsync(x => (int?)x.SortOrder) ?? -1;
+        db.LookupItems.Add(new LookupItem { GroupName = _group, Value = value, SortOrder = max + 1 });
+        await db.SaveChangesAsync();
+
+        _new = "";
+        await LoadAsync();
+    }
+
+    private void BeginEdit(LookupItem it)
+    {
+        _editId = it.Id;
+        _editValue = it.Value;
+    }
+
+    private void CancelEdit() => _editId = 0;
+
+    private async Task OnEditKey(KeyboardEventArgs e, LookupItem it)
+    {
+        if (e.Key == "Enter") await SaveEditAsync(it);
+        else if (e.Key == "Escape") CancelEdit();
+    }
+
+    private async Task SaveEditAsync(LookupItem it)
+    {
+        var newValue = (_editValue ?? "").Trim();
+        if (newValue.Length == 0) { Snackbar.Add("The value can't be empty.", Severity.Warning); return; }
+        if (newValue == it.Value) { CancelEdit(); return; }
+        if (_items.Any(x => x.Id != it.Id && string.Equals(x.Value, newValue, StringComparison.OrdinalIgnoreCase)))
+        {
+            Snackbar.Add("That value already exists.", Severity.Warning);
+            return;
+        }
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.LookupItems.FindAsync(it.Id);
+        if (entity is null) { CancelEdit(); await LoadAsync(); return; }
+
+        var old = entity.Value;
+        entity.Value = newValue;
+        await db.SaveChangesAsync();
+        var updated = await CascadeAsync(db, _group, old, newValue);
+
+        Snackbar.Add(updated > 0 ? $"Renamed · {updated} existing record(s) updated" : "Renamed", Severity.Success);
+        CancelEdit();
+        await LoadAsync();
+    }
+
+    private async Task MoveAsync(int index, int delta)
+    {
+        var other = index + delta;
+        if (other < 0 || other >= _items.Count) return;
+
+        var ids = _items.Select(x => x.Id).ToList();
+        (ids[index], ids[other]) = (ids[other], ids[index]);
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var rows = await db.LookupItems.Where(x => x.GroupName == _group).ToListAsync();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var row = rows.FirstOrDefault(r => r.Id == ids[i]);
+            if (row is not null) row.SortOrder = i;
+        }
+        await db.SaveChangesAsync();
+        await LoadAsync();
+    }
+
+    private async Task ToggleAsync(LookupItem it)
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.LookupItems.FindAsync(it.Id);
+        if (entity is null) return;
+        entity.IsActive = !entity.IsActive;
+        await db.SaveChangesAsync();
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(LookupItem it)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Remove \"{it.Value}\" from this list? Existing records keep their text.");
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Remove value", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.LookupItems.FindAsync(it.Id);
+        if (entity is not null)
+        {
+            db.LookupItems.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        await LoadAsync();
+    }
+
+    /// <summary>Renaming a list value also renames it on every record that already uses it.</summary>
+    private static async Task<int> CascadeAsync(AppDbContext db, string group, string oldV, string newV)
+    {
+        var n = 0;
+        switch (group)
+        {
+            case LookupGroups.Seller:
+                n += await db.Sales.Where(x => x.Seller == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Seller, newV));
+                n += await db.Expenses.Where(x => x.PurchasedBy == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.PurchasedBy, newV));
+                break;
+            case LookupGroups.PaymentMode:
+                n += await db.Sales.Where(x => x.PaymentMode == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.PaymentMode, newV));
+                n += await db.Expenses.Where(x => x.PaymentMode == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.PaymentMode, newV));
+                break;
+            case LookupGroups.ProductType:
+                n += await db.Sales.Where(x => x.ProductType == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.ProductType, newV));
+                break;
+            case LookupGroups.ExpenseType:
+                n += await db.Expenses.Where(x => x.ExpenseType == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpenseType, newV));
+                break;
+            case LookupGroups.MaterialCategory:
+                n += await db.Materials.Where(x => x.Category == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Category, newV));
+                break;
+            case LookupGroups.MaterialType:
+                n += await db.Materials.Where(x => x.Type == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Type, newV));
+                break;
+            case LookupGroups.PaperSize:
+                n += await db.Materials.Where(x => x.Size == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Size, newV));
+                n += await db.ServicePrices.Where(x => x.Size == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Size, newV));
+                break;
+            case LookupGroups.PurchasedFrom:
+                n += await db.Materials.Where(x => x.WhereBought == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.WhereBought, newV));
+                n += await db.Expenses.Where(x => x.Supplier == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Supplier, newV));
+                break;
+            case LookupGroups.ServiceCategory:
+                n += await db.ServicePrices.Where(x => x.Category == oldV).ExecuteUpdateAsync(s => s.SetProperty(x => x.Category, newV));
+                break;
+        }
+        return n;
+    }
+}

@@ -1,0 +1,163 @@
+﻿@page "/prices"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject LookupService Lookups
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Price List</PageTitle>
+
+<PageHeader Title="Price List" Subtitle="@Subtitle">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add"
+               OnClick="@(() => OpenAsync(null, false, null))">Add service</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <div class="ps-toolbar">
+        <MudTextField T="string" @bind-Value="_search" @bind-Value:after="ApplyFilter" Class="ps-search"
+                      Placeholder="Search services…" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search"
+                      Immediate="true" DebounceInterval="200" Clearable="true" />
+        <div class="ps-seg-group">
+            <button type="button" class="@(!_showAll ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetShowAll(false))">Active</button>
+            <button type="button" class="@(_showAll ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetShowAll(true))">All incl. hidden</button>
+        </div>
+    </div>
+
+    @if (_groups.Count == 0)
+    {
+        <div class="ps-empty">
+            <MudIcon Icon="@Icons.Material.Rounded.Sell" Size="Size.Large" />
+            <div>No services found.</div>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => OpenAsync(null, false, null))">Add service</MudButton>
+        </div>
+    }
+
+    @foreach (var g in _groups)
+    {
+        <section class="ps-group">
+            <div class="ps-group-head">
+                <h2>@g.Key</h2>
+                <span class="ps-cell-sub">@g.Count() items</span>
+                <span style="flex:1"></span>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Rounded.Add"
+                           OnClick="@(() => OpenAsync(null, false, g.Key))">Add</MudButton>
+            </div>
+            <div class="ps-rowlist">
+                @foreach (var p in g)
+                {
+                    <div class="@(p.IsActive ? "ps-row" : "ps-row is-off")">
+                        <div class="ps-cell-main">
+                            <b>@p.Name @(p.IsActive ? "" : "· hidden")</b>
+                            <span class="ps-cell-sub">@p.Details()</span>
+                        </div>
+                        <div class="ps-row-right">
+                            <span class="ps-money">@Cur(p.Price)</span>
+                            <div class="ps-actions">
+                                <MudIconButton Icon="@Icons.Material.Rounded.ContentCopy" Size="Size.Small"
+                                               OnClick="@(() => OpenAsync(p, true, null))" aria-label="Duplicate" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small"
+                                               OnClick="@(() => OpenAsync(p, false, null))" aria-label="Edit" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" Color="Color.Error"
+                                               OnClick="@(() => DeleteAsync(p))" aria-label="Delete" />
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private List<ServicePrice> _items = new();
+    private List<IGrouping<string, ServicePrice>> _groups = new();
+    private List<string> _catOrder = new();
+    private string? _search;
+    private bool _showAll;
+    private bool _loading = true;
+
+    private string Subtitle => $"{_items.Count(p => p.IsActive)} active services · used for quick-pick in Sales";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        _catOrder = await Lookups.ValuesAsync(LookupGroups.ServiceCategory);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _items = await db.ServicePrices.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToListAsync();
+        ApplyFilter();
+        _loading = false;
+    }
+
+    private void ApplyFilter()
+    {
+        var q = (_search ?? "").Trim();
+        _groups = _items
+            .Where(p => (_showAll || p.IsActive) &&
+                        (q.Length == 0 || Has(p.Name, q) || Has(p.Category, q) || Has(p.Details(), q)))
+            .GroupBy(p => p.Category)
+            .OrderBy(g =>
+            {
+                var i = _catOrder.FindIndex(c => string.Equals(c, g.Key, StringComparison.OrdinalIgnoreCase));
+                return i < 0 ? int.MaxValue : i;
+            })
+            .ToList();
+    }
+
+    private void SetShowAll(bool all)
+    {
+        _showAll = all;
+        ApplyFilter();
+    }
+
+    private async Task OpenAsync(ServicePrice? source, bool copy, string? category)
+    {
+        var parameters = new DialogParameters<PriceDialog>();
+        parameters.Add(x => x.Source, source);
+        parameters.Add(x => x.AsCopy, copy);
+        parameters.Add(x => x.DefaultCategory, category);
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var title = copy ? "Duplicate service" : source is null ? "Add service" : "Edit service";
+        var dialog = await Dialogs.ShowAsync<PriceDialog>(title, parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false }) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ServicePrice p)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Delete \"{p.Name}\" from the price list?");
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete service", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.ServicePrices.FindAsync(p.Id);
+        if (entity is not null)
+        {
+            db.ServicePrices.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        Snackbar.Add("Service deleted", Severity.Success);
+        await LoadAsync();
+    }
+
+    private static bool Has(string? value, string q) =>
+        value?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
+
+    private string Cur(decimal d) => Prefs.Current.Currency + d.ToString("N2", CultureInfo.InvariantCulture);
+}

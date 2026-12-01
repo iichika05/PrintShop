@@ -1,0 +1,38 @@
+﻿@using System.Globalization
+
+<div class="ps-period">
+    <select class="ps-select" aria-label="Year" @onchange="OnYear">
+        @foreach (var y in Years)
+        {
+            <option value="@y" selected="@(y == Year)">@y</option>
+        }
+    </select>
+    @if (ShowMonth)
+    {
+        <select class="ps-select" aria-label="Month" @onchange="OnMonth">
+            <option value="0" selected="@(Month == 0)">All months</option>
+            @for (var i = 1; i <= 12; i++)
+            {
+                <option value="@i" selected="@(Month == i)">@CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(i)</option>
+            }
+        </select>
+    }
+</div>
+
+@code {
+    [Parameter] public int Year { get; set; }
+    [Parameter] public EventCallback<int> YearChanged { get; set; }
+    [Parameter] public int Month { get; set; }
+    [Parameter] public EventCallback<int> MonthChanged { get; set; }
+    [Parameter] public bool ShowMonth { get; set; } = true;
+    [Parameter] public IEnumerable<int>? AvailableYears { get; set; }
+
+    private IEnumerable<int> Years => (AvailableYears ?? Enumerable.Empty<int>())
+        .Append(DateTime.Today.Year).Append(Year).Distinct().OrderByDescending(y => y);
+
+    private Task OnYear(ChangeEventArgs e) =>
+        YearChanged.InvokeAsync(int.TryParse(e.Value?.ToString(), out var y) ? y : Year);
+
+    private Task OnMonth(ChangeEventArgs e) =>
+        MonthChanged.InvokeAsync(int.TryParse(e.Value?.ToString(), out var m) ? m : 0);
+}

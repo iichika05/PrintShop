@@ -1,0 +1,328 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject SettingsService Prefs
+@inject AlertsService Alerts
+@inject NavigationManager Nav
+@inject UpdateService Updates
+@inject IPlatformService Platform
+
+<MudThemeProvider Theme="_theme" IsDarkMode="Prefs.Current.DarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="@ShellClass" style="--ps-radius:@(Prefs.Current.Radius)px" data-compact="@(Prefs.Current.Compact ? "true" : "false")">
+
+    @* ================= sidebar (desktop / tablet) ================= *@
+    <aside class="ps-sb ps-noprint">
+        <a class="ps-sb-brand" href="/">
+            <span class="ps-sb-logo"><MudIcon Icon="@Icons.Material.Rounded.Print" /></span>
+            <span class="ps-sb-name"><b>@Prefs.Current.BusinessName</b><small>Print shop manager</small></span>
+        </a>
+
+        <nav class="ps-sb-nav" aria-label="Main">
+            @foreach (var navSection in Sections)
+            {
+                <span class="ps-sb-label">@navSection.Title</span>
+
+                @foreach (var item in navSection.Items)
+                {
+                    <NavLink class="ps-nl" href="@item.Href"
+                             Match="@item.Match" title="@item.Title">
+
+                        <span class="ps-nl-ico">
+                            <MudIcon Icon="@item.Icon" Size="MudBlazor.Size.Small" />
+                        </span>
+
+                        <span class="ps-nl-text">@item.Title</span>
+
+                        @if (Badge(item) > 0)
+                        {
+                            <span class="ps-nl-badge">@Badge(item)</span>
+                        }
+                    </NavLink>
+                }
+            }
+        </nav>
+
+        <div class="ps-sb-today">
+            <span class="ps-sb-today-label">Today</span>
+            <b class="ps-sb-today-amt">@Prefs.Money(_alerts.TodaySales)</b>
+            <div class="ps-sb-prog"><i style="width:@(GoalPct)%"></i></div>
+            <span class="ps-sb-today-sub">@_alerts.TodayOrders order(s) · goal @Prefs.Money(Prefs.Current.DailyGoal)</span>
+        </div>
+
+        <button type="button" class="ps-sb-collapse" @onclick="ToggleCollapse" title="Collapse sidebar">
+            <MudIcon Icon="@(_collapsed ? Icons.Material.Rounded.ChevronRight : Icons.Material.Rounded.ChevronLeft)" Size="Size.Small" />
+            <span class="ps-sb-collapse-text">Collapse</span>
+        </button>
+    </aside>
+
+    <div class="ps-main">
+
+        @* ================= header ================= *@
+        <header class="ps-hdr ps-noprint">
+            <a class="ps-hdr-brand" href="/"><span class="ps-sb-logo"><MudIcon Icon="@Icons.Material.Rounded.Print" /></span></a>
+            <div class="ps-hdr-title">
+                <b>@CurrentTitle</b>
+                <span>@DateTime.Now.ToString("ddd, MMM d")</span>
+            </div>
+            <span class="ps-spacer"></span>
+
+            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" Class="ps-hide-phone">
+                <ActivatorContent>
+                    <span class="ps-qa"><MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" /><span>New</span></span>
+                </ActivatorContent>
+                <ChildContent>@QuickItems</ChildContent>
+            </MudMenu>
+
+            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+                <ActivatorContent>
+                    <span class="ps-iconbtn" aria-label="Alerts">
+                        <MudIcon Icon="@Icons.Material.Rounded.Notifications" />
+                        @if (BellCount > 0)
+                        {
+                            <span class="ps-bell-dot">@(BellCount > 9 ? "9+" : BellCount.ToString())</span>
+                        }
+                    </span>
+                </ActivatorContent>
+                <ChildContent>
+                    @if (BellCount == 0)
+                    {
+                        <MudMenuItem Disabled="true">All clear — nothing needs attention</MudMenuItem>
+                    }
+                    @if (_alerts.OutOfStock > 0)
+                    {
+                        <MudMenuItem Href="/inventory" Icon="@Icons.Material.Rounded.Block">@_alerts.OutOfStock material(s) out of stock</MudMenuItem>
+                    }
+                    @if (_alerts.LowStock > 0)
+                    {
+                        <MudMenuItem Href="/inventory" Icon="@Icons.Material.Rounded.Warning">@_alerts.LowStock material(s) running low</MudMenuItem>
+                    }
+                    @if (_alerts.UnpaidCount > 0)
+                    {
+                        <MudMenuItem Href="/sales" Icon="@Icons.Material.Rounded.Schedule">@_alerts.UnpaidCount unpaid order(s) · @Prefs.Money(_alerts.UnpaidAmount)</MudMenuItem>
+                    }
+                    @if (Updates.Available is not null)
+{
+                    <MudMenuItem Href="/settings?tab=about" Icon="@Icons.Material.Rounded.SystemUpdate">Update @Updates.Available.Version available</MudMenuItem>
+}
+                </ChildContent>
+            </MudMenu>
+
+            <MudIconButton Icon="@(Prefs.Current.DarkMode ? Icons.Material.Rounded.LightMode : Icons.Material.Rounded.DarkMode)"
+                           OnClick="ToggleDark" aria-label="Toggle dark mode" />
+            <a class="ps-avatar" href="/settings" title="Settings">@Initial</a>
+        </header>
+
+        <main class="ps-content">@Body</main>
+    </div>
+
+    @* ================= floating pill navigation (phones) ================= *@
+    <nav class="ps-pill ps-noprint" aria-label="Primary">
+        <NavLink class="ps-pi" href="/" Match="NavLinkMatch.All">
+            <MudIcon Icon="@Icons.Material.Rounded.Dashboard" Size="Size.Small" /><span>Home</span>
+        </NavLink>
+        <NavLink class="ps-pi" href="/sales">
+            <MudIcon Icon="@Icons.Material.Rounded.Payments" Size="Size.Small" /><span>Sales</span>
+        </NavLink>
+
+        <MudMenu AnchorOrigin="Origin.TopCenter" TransformOrigin="Origin.BottomCenter" Dense="true" Class="ps-pi-menu">
+            <ActivatorContent>
+                <span class="ps-pi-add" aria-label="Quick add"><MudIcon Icon="@Icons.Material.Rounded.Add" /></span>
+            </ActivatorContent>
+            <ChildContent>@QuickItems</ChildContent>
+        </MudMenu>
+
+        <NavLink class="ps-pi" href="/inventory">
+            <MudIcon Icon="@Icons.Material.Rounded.Inventory2" Size="Size.Small" /><span>Stock</span>
+        </NavLink>
+
+        <MudMenu AnchorOrigin="Origin.TopRight" TransformOrigin="Origin.BottomRight" Dense="true" Class="ps-pi-menu">
+            <ActivatorContent>
+                <span class="@(MoreActive is null ? "ps-pi" : "ps-pi active")">
+                    <MudIcon Icon="@(MoreActive?.Icon ?? Icons.Material.Rounded.MoreHoriz)" Size="Size.Small" />
+                    <span>@(MoreActive?.Title ?? "More")</span>
+                </span>
+            </ActivatorContent>
+            <ChildContent>
+                @foreach (var item in MoreItems)
+                {
+                    <MudMenuItem Href="@item.Href" Icon="@item.Icon">@item.Title</MudMenuItem>
+                }
+            </ChildContent>
+        </MudMenu>
+    </nav>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private sealed record NavItem(string Title, string Href, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix);
+    private sealed record Section(string Title, NavItem[] Items);
+
+    private static readonly Section[] Sections =
+    [
+        new Section("Overview",
+        [
+            new NavItem("Dashboard", "/", Icons.Material.Rounded.Dashboard, NavLinkMatch.All),
+            new NavItem("Reports", "/reports", Icons.Material.Rounded.Assessment),
+        ]),
+        new Section("Operations",
+        [
+            new NavItem("Sales", "/sales", Icons.Material.Rounded.Payments),
+            new NavItem("Expenses", "/expenses", Icons.Material.Rounded.ReceiptLong),
+            new NavItem("Inventory", "/inventory", Icons.Material.Rounded.Inventory2),
+        ]),
+        new Section("Tools",
+        [
+            new NavItem("Price List", "/prices", Icons.Material.Rounded.Sell),
+            new NavItem("Costing", "/costing", Icons.Material.Rounded.Calculate),
+            new NavItem("Settings", "/settings", Icons.Material.Rounded.Settings),
+        ]),
+    ];
+
+    private static IEnumerable<NavItem> AllItems => Sections.SelectMany(s => s.Items);
+
+    private static NavItem[] MoreItems =>
+        AllItems.Where(i => i.Href is not ("/" or "/sales" or "/inventory")).ToArray();
+
+    private MudTheme _theme = new();
+    private AlertSummary _alerts = new(0, 0, 0, 0, 0, 0);
+    private bool _collapsed;
+
+    private string ShellClass => _collapsed ? "ps-shell is-collapsed" : "ps-shell";
+    private string Initial => string.IsNullOrWhiteSpace(Prefs.Current.BusinessName) ? "P" : Prefs.Current.BusinessName.Trim()[..1].ToUpperInvariant();
+
+    private int GoalPct
+    {
+        get
+        {
+            var goal = Prefs.Current.DailyGoal;
+            return goal <= 0 ? 0 : (int)Math.Min(100m, Math.Round(_alerts.TodaySales / goal * 100m));
+        }
+    }
+
+    private int Badge(NavItem i) => i.Href switch
+    {
+        "/inventory" => _alerts.LowStock + _alerts.OutOfStock,
+        "/sales" => _alerts.UnpaidCount,
+        _ => 0
+    };
+
+    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    private NavItem? ItemFor(IEnumerable<NavItem> items)
+    {
+        var path = CurrentPath;
+        return items.FirstOrDefault(i => i.Href != "/" &&
+            (path.Equals(i.Href, StringComparison.OrdinalIgnoreCase) ||
+             path.StartsWith(i.Href + "/", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private NavItem? MoreActive => ItemFor(MoreItems);
+
+    private string CurrentTitle => ItemFor(AllItems)?.Title ?? (CurrentPath == "/" ? "Dashboard" : Prefs.Current.BusinessName);
+
+    private RenderFragment QuickItems => @<text>
+        <MudMenuItem Href="/sales?new=1" Icon="@Icons.Material.Rounded.Payments">New sale</MudMenuItem>
+        <MudMenuItem Href="/expenses?new=1" Icon="@Icons.Material.Rounded.ReceiptLong">New expense</MudMenuItem>
+        <MudMenuItem Href="/inventory?new=1" Icon="@Icons.Material.Rounded.Inventory2">New material</MudMenuItem>
+        <MudMenuItem Href="/costing/0" Icon="@Icons.Material.Rounded.Calculate">New costing</MudMenuItem>
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        _theme = BuildTheme();
+        Prefs.Changed += OnPrefsChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        await RefreshAlertsAsync();
+
+        if (Platform.IsNative) _ = CheckUpdateQuietlyAsync();
+    }
+
+    private void OnPrefsChanged() => _ = InvokeAsync(() =>
+    {
+        _theme = BuildTheme();
+        StateHasChanged();
+    });
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(RefreshAlertsAsync);
+
+    private async Task RefreshAlertsAsync()
+    {
+        try { _alerts = await Alerts.GetAsync(); }
+        catch (Exception) { /* the bell and goal card are optional; never break a page because of them */ }
+        StateHasChanged();
+    }
+
+    private void ToggleCollapse() => _collapsed = !_collapsed;
+    private Task ToggleDark() => Prefs.UpdateAsync(p => p.DarkMode = !p.DarkMode);
+
+    private MudTheme BuildTheme()
+    {
+        var p = Prefs.Current;
+        return new MudTheme
+        {
+            PaletteLight = new PaletteLight
+            {
+                Primary = p.Primary,
+                Secondary = p.Secondary,
+                Background = "#F3F5F7",
+                Surface = "#FFFFFF",
+                AppbarBackground = "#FFFFFF",
+                DrawerBackground = "#FFFFFF",
+                TextPrimary = "#111827",
+                TextSecondary = "#6B7280",
+                LinesDefault = "#E5E7EB",
+                TableLines = "#E5E7EB",
+                Success = "#16A34A",
+                Warning = "#F59E0B",
+                Error = "#DC2626",
+                Info = "#0284C7"
+            },
+            PaletteDark = new PaletteDark
+            {
+                Primary = p.Primary,
+                Secondary = p.Secondary,
+                Background = "#0B1115",
+                Surface = "#121A20",
+                AppbarBackground = "#121A20",
+                DrawerBackground = "#121A20",
+                TextPrimary = "#E5E7EB",
+                TextSecondary = "#9CA3AF",
+                LinesDefault = "#223039",
+                TableLines = "#223039",
+                Success = "#22C55E",
+                Warning = "#FBBF24",
+                Error = "#F87171",
+                Info = "#38BDF8"
+            },
+            LayoutProperties = new LayoutProperties { DefaultBorderRadius = $"{p.Radius}px" },
+            Typography = new Typography
+            {
+                Default = new DefaultTypography { FontFamily = ["Inter", "Segoe UI", "sans-serif"] }
+            }
+        };
+    }
+
+    private int BellCount => _alerts.Total + (Updates.Available is null ? 0 : 1);
+
+    private async Task CheckUpdateQuietlyAsync()
+    {
+        try { await Updates.CheckAsync(); }
+        catch (Exception) { /* offline, or no release published yet — ignore */ }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Prefs.Changed -= OnPrefsChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

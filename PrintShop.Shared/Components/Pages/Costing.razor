@@ -1,0 +1,130 @@
+﻿@page "/costing"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> Factory
+@inject SettingsService Prefs
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Costing</PageTitle>
+
+<PageHeader Title="Costing" Subtitle="Know what each product really costs and what to charge">
+    <MudButton Href="/costing/0" Variant="Variant.Filled" Color="Color.Primary"
+               StartIcon="@Icons.Material.Rounded.Add">New costing</MudButton>
+</PageHeader>
+
+@if (_loading)
+{
+    <PageSkeleton Cards="3" Rows="2" />
+}
+else if (_sheets.Count == 0)
+{
+    <div class="ps-empty">
+        <MudIcon Icon="@Icons.Material.Rounded.Calculate" Size="Size.Large" />
+        <div>No costings yet. Add materials, operation and labor costs to get a recommended selling price.</div>
+        <MudButton Href="/costing/0" Variant="Variant.Filled" Color="Color.Primary">Create your first costing</MudButton>
+    </div>
+}
+else
+{
+    <div class="ps-cards">
+        @foreach (var s in _sheets)
+        {
+            var mat = CostMath.Materials(s);
+            var op = CostMath.Operations(s);
+            var lab = CostMath.Labor(s);
+            var total = mat + op + lab;
+
+            <div class="ps-card ps-ccard">
+                <a class="ps-ccard-head" href="/costing/@s.Id">
+                    <div class="ps-cell-main">
+                        <b>@s.ProductName</b>
+                        <span class="ps-cell-sub">@(string.IsNullOrWhiteSpace(s.Size) ? "No size" : s.Size) · @s.Materials.Count material(s)</span>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" />
+                </a>
+
+                <div class="ps-mcard-grid">
+                    <div><span class="ps-cell-sub">Materials</span><b>@Prefs.Money(mat)</b></div>
+                    <div><span class="ps-cell-sub">Operations</span><b>@Prefs.Money(op)</b></div>
+                    <div><span class="ps-cell-sub">Labor</span><b>@Prefs.Money(lab)</b></div>
+                </div>
+
+                <div class="ps-total"><span>Total cost</span><span>@Prefs.Money(total)</span></div>
+                <div class="ps-total"><span>Sell at @Pct(s.ProfitPercent)% profit</span><span>@Prefs.Money(CostMath.Price(total, s.ProfitPercent))</span></div>
+
+                <div class="ps-actions">
+                    <MudIconButton Icon="@Icons.Material.Rounded.ContentCopy" OnClick="@(() => DuplicateAsync(s))" aria-label="Duplicate" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.Edit" Href="@($"/costing/{s.Id}")" aria-label="Open" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.Delete" Color="Color.Error" OnClick="@(() => DeleteAsync(s))" aria-label="Delete" />
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<CostingSheet> _sheets = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _sheets = await db.CostingSheets.AsNoTracking()
+            .Include(s => s.Materials).ThenInclude(l => l.Material)
+            .Include(s => s.Operations)
+            .OrderBy(s => s.ProductName)
+            .ToListAsync();
+        _loading = false;
+    }
+
+    private async Task DuplicateAsync(CostingSheet s)
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var copy = new CostingSheet
+        {
+            ProductName = s.ProductName + " (copy)",
+            Size = s.Size,
+            LaborRatePerHour = s.LaborRatePerHour,
+            LaborHours = s.LaborHours,
+            LaborMinutes = s.LaborMinutes,
+            ProfitPercent = s.ProfitPercent,
+            BulkDiscount = s.BulkDiscount,
+            Notes = s.Notes,
+            Materials = s.Materials.Select(l => new CostingMaterialLine { MaterialId = l.MaterialId, Quantity = l.Quantity }).ToList(),
+            Operations = s.Operations.Select(o => new CostingOperationLine { Item = o.Item, Amount = o.Amount }).ToList()
+        };
+        db.CostingSheets.Add(copy);
+        await db.SaveChangesAsync();
+        Snackbar.Add("Costing duplicated", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(CostingSheet s)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, $"Delete the costing for \"{s.ProductName}\"?");
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Delete costing", parameters, options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false }) return;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var entity = await db.CostingSheets.FindAsync(s.Id);
+        if (entity is not null)
+        {
+            db.CostingSheets.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        Snackbar.Add("Costing deleted", Severity.Success);
+        await LoadAsync();
+    }
+
+    private static string Pct(decimal d) => d.ToString("0.#", CultureInfo.InvariantCulture);
+}

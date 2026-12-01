@@ -1,0 +1,227 @@
+﻿@page "/settings"
+@inject SettingsService Prefs
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings</PageTitle>
+<PageHeader Title="Settings" Subtitle="Make the system yours" />
+
+<div class="ps-tabs" role="tablist">
+    @foreach (var t in Tabs)
+    {
+        <button type="button" role="tab" class="@(_tab == t.Key ? "ps-tab is-on" : "ps-tab")" @onclick="@(() => _tab = t.Key)">
+            <MudIcon Icon="@t.Icon" Size="Size.Small" />@t.Title
+        </button>
+    }
+</div>
+
+@switch (_tab)
+{
+    case "general":
+        <div class="ps-card">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_name" Label="Business name" Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" MaxLength="40" Immediate="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_currency" Label="Currency symbol" Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" MaxLength="4" Immediate="true" />
+                    <div class="ps-seg-group" style="margin-top:8px">
+                        @foreach (var c in Currencies)
+                        {
+                            <button type="button" class="@(_currency == c ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _currency = c)">@c</button>
+                        }
+                    </div>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="int" @bind-Value="_low" Label="Low-stock limit (pieces)" Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" Min="0" Immediate="true" HelperText="Materials at or below this show LOW STOCK" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal" @bind-Value="_goal" Label="Daily sales goal" Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" Min="0" Immediate="true" HelperText="Drives the Today ring and sidebar progress" />
+                </MudItem>
+            </MudGrid>
+            <div class="ps-form-actions">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Save"
+                           OnClick="SaveGeneralAsync">Save changes</MudButton>
+            </div>
+        </div>
+        break;
+
+    case "look":
+        <div class="ps-dash" style="margin-top:0">
+            <div class="ps-card ps-s8">
+                <div class="ps-card-head"><b>Accent colour</b><span class="ps-cell-sub">Applies instantly everywhere</span></div>
+                <div class="ps-swatches">
+                    @foreach (var a in Accents)
+                    {
+                        <button type="button" class="@SwatchClass(a)" style="background:@a.Primary" title="@a.Name"
+                                @onclick="@(() => SetAccent(a))"></button>
+                    }
+                </div>
+
+                <div class="ps-colors">
+                    <div class="ps-field">
+                        <label>Primary</label>
+                        <input type="color" class="ps-color" value="@Prefs.Current.Primary" @onchange="OnPrimary" />
+                    </div>
+                    <div class="ps-field">
+                        <label>Highlight</label>
+                        <input type="color" class="ps-color" value="@Prefs.Current.Secondary" @onchange="OnSecondary" />
+                    </div>
+                </div>
+
+                <div class="ps-field">
+                    <label>Corner roundness · @Prefs.Current.Radius px</label>
+                    <input type="range" class="ps-range" min="4" max="24" value="@Prefs.Current.Radius" @onchange="OnRadius" />
+                </div>
+
+                <div class="ps-checks">
+                    <label class="ps-check">
+                        <input type="checkbox" checked="@Prefs.Current.Compact" @onchange="OnCompact" />
+                        <span>Compact tables &amp; cards</span>
+                    </label>
+                </div>
+
+                <div class="ps-seg-group">
+                    <button type="button" class="@(!Prefs.Current.DarkMode ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetDark(false))">Light</button>
+                    <button type="button" class="@(Prefs.Current.DarkMode ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetDark(true))">Dark</button>
+                </div>
+
+                <div class="ps-form-actions">
+                    <MudButton Variant="Variant.Text" OnClick="ResetLook">Reset to default look</MudButton>
+                </div>
+            </div>
+
+            <div class="ps-s4 ps-stack">
+                <div class="ps-cell-sub">Live preview</div>
+                <StatCard Title="Sales" Value="@Prefs.Money(12840)" Hint="42 orders" Icon="@Icons.Material.Rounded.Payments"
+                          Tone="primary" Spark="DemoSpark" />
+                <div class="ps-card">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">Primary</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small">Outlined</MudButton>
+                        <span class="ps-badge ps-badge-ok">PAID</span>
+                        <span class="ps-badge ps-badge-low">LOW STOCK</span>
+                        <span class="ps-badge ps-badge-out">NO STOCK</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        break;
+
+    case "lists":
+        <SettingsLists />
+        break;
+
+    case "about":
+        <SettingsAbout />
+        break;
+
+    default:
+        <SettingsData />
+        break;
+}
+
+@code {
+    private sealed record Tab(string Key, string Title, string Icon);
+    private sealed record Accent(string Name, string Primary, string Secondary);
+
+    private static readonly Tab[] Tabs =
+    [
+        new Tab("general", "General", Icons.Material.Rounded.Tune),
+        new Tab("look", "Appearance", Icons.Material.Rounded.Palette),
+        new Tab("lists", "Lists", Icons.Material.Rounded.ListAlt),
+        new Tab("data", "Data & devices", Icons.Material.Rounded.Storage),
+        new Tab("about", "About & updates", Icons.Material.Rounded.SystemUpdate),
+    ];
+
+    private static readonly Accent[] Accents =
+    [
+        new Accent("Teal", "#0F766E", "#F59E0B"),
+        new Accent("Indigo", "#4F46E5", "#06B6D4"),
+        new Accent("Rose", "#E11D48", "#F59E0B"),
+        new Accent("Emerald", "#059669", "#6366F1"),
+        new Accent("Violet", "#7C3AED", "#F97316"),
+        new Accent("Sky", "#0284C7", "#F43F5E"),
+        new Accent("Slate", "#334155", "#0EA5E9"),
+    ];
+
+    private static readonly string[] Currencies = ["₱", "$", "€", "£", "¥", "RM", "Rp", "฿"];
+    private static readonly decimal[] DemoSpark = [4, 7, 5, 9, 8, 12, 10, 14];
+
+    private string _tab = "general";
+    private string _name = "", _currency = "₱";
+    private int _low;
+    private decimal _goal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        var p = Prefs.Current;
+        _name = p.BusinessName;
+        _currency = p.Currency;
+        _low = p.LowStockThreshold;
+        _goal = p.DailyGoal;
+    }
+
+    private async Task SaveGeneralAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) { Snackbar.Add("Business name can't be empty.", Severity.Warning); return; }
+        if (string.IsNullOrWhiteSpace(_currency)) { Snackbar.Add("Pick a currency symbol.", Severity.Warning); return; }
+
+        await Prefs.UpdateAsync(p =>
+        {
+            p.BusinessName = _name.Trim();
+            p.Currency = _currency.Trim();
+            p.LowStockThreshold = Math.Max(0, _low);
+            p.DailyGoal = Math.Max(0, _goal);
+        });
+        Snackbar.Add("Settings saved", Severity.Success);
+    }
+
+    private string SwatchClass(Accent a) =>
+        string.Equals(a.Primary, Prefs.Current.Primary, StringComparison.OrdinalIgnoreCase) ? "ps-swatch ps-swatch-lg is-on" : "ps-swatch ps-swatch-lg";
+
+    private Task SetAccent(Accent a) => Prefs.UpdateAsync(p => { p.Primary = a.Primary; p.Secondary = a.Secondary; });
+
+    private Task OnPrimary(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString();
+        return string.IsNullOrWhiteSpace(v) ? Task.CompletedTask : Prefs.UpdateAsync(p => p.Primary = v);
+    }
+
+    private Task OnSecondary(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString();
+        return string.IsNullOrWhiteSpace(v) ? Task.CompletedTask : Prefs.UpdateAsync(p => p.Secondary = v);
+    }
+
+    private Task OnRadius(ChangeEventArgs e) =>
+        int.TryParse(e.Value?.ToString(), out var r) ? Prefs.UpdateAsync(p => p.Radius = Math.Clamp(r, 4, 24)) : Task.CompletedTask;
+
+    private Task OnCompact(ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b;
+        return Prefs.UpdateAsync(p => p.Compact = on);
+    }
+
+    private Task SetDark(bool dark) => Prefs.UpdateAsync(p => p.DarkMode = dark);
+
+    private Task ResetLook() => Prefs.UpdateAsync(p =>
+    {
+        p.Primary = "#0F766E";
+        p.Secondary = "#F59E0B";
+        p.Radius = 12;
+        p.Compact = true;
+        p.DarkMode = false;
+    });
+
+    [Parameter, SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(TabParam) && Tabs.Any(t => t.Key == TabParam)) _tab = TabParam;
+    }
+}
