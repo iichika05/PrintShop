@@ -1,164 +1,60 @@
-﻿@using System.Net.NetworkInformation
+@using System.Net.NetworkInformation
 @using System.Net.Sockets
 @inject DataService DataSvc
-@inject ExcelImportService Importer
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
-@inject IJSRuntime JS
-@inject NavigationManager Nav
 @inject IPlatformService Platform
+@inject NavigationManager Nav
 
 <div class="ps-dash" style="margin-top:0">
 
     <div class="ps-card ps-s8">
-        <div class="ps-card-head"><b>Import from Excel</b><span class="ps-cell-sub">.xlsx</span></div>
-        <p class="ps-help">
-            Choose your original printing-business spreadsheet. It reads <b>LIST OF MATERIALS</b>, <b>SALES</b> and <b>EXPENSES</b>.
-            You see a preview first, and duplicates are skipped, so importing twice is safe. New sellers, stores and categories
-            are added to your lists automatically. The price list is already set up, so it isn't imported.
-        </p>
-
-        <label class="ps-filebtn">
-            <MudIcon Icon="@Icons.Material.Rounded.CloudUpload" Size="MudBlazor.Size.Small" />
-            Choose your spreadsheet
-            <InputFile OnChange="OnXlsx" accept=".xlsx" class="ps-hidden" />
-        </label>
-
-        @if (_busy)
-        {
-            <div style="margin-top:12px"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
-        }
-
-        @if (_preview is not null)
-        {
-            <div class="ps-stats" style="margin-top:14px">
-                <StatCard Title="Materials found" Value="@_preview.Materials.Count.ToString()" Icon="@Icons.Material.Rounded.Inventory2" Tone="primary" />
-                <StatCard Title="Sales found" Value="@_preview.Sales.Count.ToString()" Icon="@Icons.Material.Rounded.Payments" Tone="success" />
-                <StatCard Title="Expenses found" Value="@_preview.Expenses.Count.ToString()" Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" />
-            </div>
-
-            @foreach (var n in _preview.Notes)
-            {
-                <div class="ps-hint" style="margin-top:8px">@n</div>
-            }
-
-            <div class="ps-checks">
-                <label class="ps-check"><input type="checkbox" @bind="_doM" /> Materials</label>
-                <label class="ps-check"><input type="checkbox" @bind="_doS" /> Sales</label>
-                <label class="ps-check"><input type="checkbox" @bind="_doE" /> Expenses</label>
-            </div>
-
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CommitAsync"
-                       Disabled="@(_busy || !(_doM || _doS || _doE) || _preview.Total == 0)"
-                       StartIcon="@Icons.Material.Rounded.Check">Import @_preview.Total record(s)</MudButton>
-        }
-
-        @if (_result is not null)
-        {
-            <div class="ps-hint" style="margin-top:12px">
-                Imported <b>@_result.Materials</b> material(s), <b>@_result.Sales</b> sale(s) and <b>@_result.Expenses</b> expense(s)
-                · @_result.Skipped duplicate(s) skipped.
-            </div>
-        }
+        <div class="ps-card-head"><b>Import from Excel</b></div>
+        <p class="ps-help">Bring in your existing spreadsheet (materials, sales and expenses). You see a preview first, duplicates are skipped, and it is safe to run more than once.</p>
+        <MudButton Href="/import" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.CloudUpload">Open the import page</MudButton>
     </div>
 
     <div class="ps-s4 ps-stack">
-
         <div class="ps-card">
             <div class="ps-card-head"><b>Backup &amp; restore</b></div>
-            <p class="ps-help">Database file · @FormatFileSize(_info.Bytes)</p>
-            <span class="ps-code">@_info.Path</span>
-
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
-                       StartIcon="@Icons.Material.Rounded.Download" OnClick="BackupAsync" Disabled="_busy">Download backup</MudButton>
-
+            <p class="ps-help">Database file &middot; @FormatFileSize(_info.Bytes)</p>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Rounded.Download"
+                       OnClick="BackupAsync" Disabled="_busy">Download backup</MudButton>
             <label class="ps-filebtn" style="width:100%;justify-content:center;margin-top:10px">
-                <MudIcon Icon="@Icons.Material.Rounded.Restore" Size="MudBlazor.Size.Small" />
+                <MudIcon Icon="@Icons.Material.Rounded.Restore" Size="Size.Small" />
                 Restore from a backup
                 <InputFile OnChange="OnRestore" accept=".db,.sqlite,.sqlite3" class="ps-hidden" />
             </label>
         </div>
 
-        <div class="ps-card">
-            @if (!Platform.IsNative) {
+        @if (!Platform.IsNative)
+        {
+            <div class="ps-card">
                 <div class="ps-card-head"><b>Use on phones &amp; tablets</b></div>
-                <p class="ps-help">On the same Wi-Fi, open one of these addresses on the device, then use <b>Add to Home Screen</b> for a full-screen app:</p>
-			}
-            @if (_urls.Count == 0)
-            {
-                <span class="ps-code">No network address found</span>
-            }
-            @foreach (var u in _urls)
-            {
-                <span class="ps-code">@u</span>
-            }
-        </div>
+                <p class="ps-help">On the same Wi-Fi, open one of these addresses on the device:</p>
+                @if (_urls.Count == 0) { <span class="ps-code">No network address found</span> }
+                @foreach (var u in _urls) { <span class="ps-code">@u</span> }
+            </div>
+        }
 
         <div class="ps-card ps-danger">
             <div class="ps-card-head"><b>Start fresh</b></div>
-            <p class="ps-help">Removes all sales, expenses, materials and costings (e.g. the demo data). Your price list, dropdown lists and settings are kept. Download a backup first.</p>
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true"
-                       StartIcon="@Icons.Material.Rounded.DeleteForever" OnClick="ClearAsync" Disabled="_busy">Clear business data</MudButton>
+            <p class="ps-help">Removes all sales, expenses, materials and costings. Your price list, lists and settings stay. Download a backup first.</p>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" StartIcon="@Icons.Material.Rounded.DeleteForever"
+                       OnClick="ClearAsync" Disabled="_busy">Clear business data</MudButton>
         </div>
     </div>
 </div>
 
 @code {
-    private ImportPreview? _preview;
-    private ImportResult? _result;
     private (string Path, long Bytes) _info;
     private List<string> _urls = new();
-    private bool _busy, _doM = true, _doS = true, _doE = true;
+    private bool _busy;
 
     protected override void OnInitialized()
     {
         _info = DataSvc.GetInfo();
-        _urls = LanUrls();
-    }
-
-    private async Task OnXlsx(InputFileChangeEventArgs e)
-    {
-        _result = null;
-        _preview = null;
-        _busy = true;
-        try
-        {
-            await using var stream = e.File.OpenReadStream(maxAllowedSize: 30 * 1024 * 1024);
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            _preview = await Importer.ParseAsync(ms.ToArray());
-            _doM = _preview.Materials.Count > 0;
-            _doS = _preview.Sales.Count > 0;
-            _doE = _preview.Expenses.Count > 0;
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add("Couldn't read that file: " + ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task CommitAsync()
-    {
-        if (_preview is null) return;
-        _busy = true;
-        try
-        {
-            _result = await Importer.CommitAsync(_preview, _doM, _doS, _doE);
-            _preview = null;
-            Snackbar.Add("Import finished", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add("Import failed: " + ex.GetBaseException().Message, Severity.Error);
-        }
-        finally
-        {
-            _busy = false;
-        }
+        if (!Platform.IsNative) _urls = LanUrls();
     }
 
     private async Task BackupAsync()
@@ -168,62 +64,42 @@
         {
             var bytes = await DataSvc.BackupAsync();
             await Platform.SaveFileAsync($"printshop-backup-{DateTime.Now:yyyyMMdd-HHmm}.db", bytes, "application/octet-stream");
-            Snackbar.Add(Platform.IsNative ? "Choose where to save your backup (Drive, Files, WhatsApp…)" : "Backup downloaded — keep it somewhere safe", Severity.Success);
+            Snackbar.Add(Platform.IsNative ? "Choose where to save your backup (Drive, Files, WhatsApp...)" : "Backup downloaded - keep it somewhere safe", Severity.Success);
         }
-        finally
-        {
-            _busy = false;
-        }
+        catch (Exception ex) { Snackbar.Add("Backup failed: " + ex.Message, Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string message, string button)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.Message, message);
+        parameters.Add(x => x.ConfirmText, button);
+        var dialog = await Dialogs.ShowAsync<ConfirmDialog>(title, parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        var result = await dialog.Result;
+        return result is { Canceled: false };
     }
 
     private async Task OnRestore(InputFileChangeEventArgs e)
     {
         var file = e.File;
-
-        var parameters = new DialogParameters<ConfirmDialog>();
-        parameters.Add(x => x.Message, $"Replace ALL current data with \"{file.Name}\"? This cannot be undone — download a backup first if unsure.");
-        parameters.Add(x => x.ConfirmText, "Restore");
-
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Restore backup", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
-        var answer = await dialog.Result;
-        if (answer is not { Canceled: false }) return;
+        if (!await ConfirmAsync("Restore backup", $"Replace ALL current data with \"{file.Name}\"? This cannot be undone. Download a backup first if unsure.", "Restore")) return;
 
         _busy = true;
         try
         {
             await using var stream = file.OpenReadStream(maxAllowedSize: 200 * 1024 * 1024);
             var error = await DataSvc.RestoreAsync(stream);
-            if (error is null)
-            {
-                Snackbar.Add("Backup restored", Severity.Success);
-                Nav.NavigateTo("/", forceLoad: true);
-            }
-            else
-            {
-                Snackbar.Add(error, Severity.Error);
-            }
+            if (error is null) { Snackbar.Add("Backup restored", Severity.Success); Nav.NavigateTo("/", forceLoad: true); }
+            else Snackbar.Add(error, Severity.Error);
         }
-        catch (Exception ex)
-        {
-            Snackbar.Add("Restore failed: " + ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _busy = false;
-        }
+        catch (Exception ex) { Snackbar.Add("Restore failed: " + ex.Message, Severity.Error); }
+        finally { _busy = false; }
     }
 
     private async Task ClearAsync()
     {
-        var parameters = new DialogParameters<ConfirmDialog>();
-        parameters.Add(x => x.Message, "Delete ALL sales, expenses, materials and costings? Your price list, lists and settings stay. This cannot be undone.");
-        parameters.Add(x => x.ConfirmText, "Delete everything");
-
-        var dialog = await Dialogs.ShowAsync<ConfirmDialog>("Clear business data", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
-        var answer = await dialog.Result;
-        if (answer is not { Canceled: false }) return;
+        if (!await ConfirmAsync("Clear business data", "Delete ALL sales, expenses, materials and costings? Your price list, lists and settings stay. This cannot be undone.", "Delete everything")) return;
 
         _busy = true;
         try
@@ -232,14 +108,8 @@
             Snackbar.Add("All business data cleared", Severity.Success);
             Nav.NavigateTo("/", forceLoad: true);
         }
-        catch (Exception ex)
-        {
-            Snackbar.Add("Couldn't clear data: " + ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _busy = false;
-        }
+        catch (Exception ex) { Snackbar.Add("Couldn't clear data: " + ex.Message, Severity.Error); }
+        finally { _busy = false; }
     }
 
     private List<string> LanUrls()
@@ -254,12 +124,10 @@
                 .Select(a => $"{uri.Scheme}://{a.Address}:{uri.Port}")
                 .Distinct().ToList();
         }
-        catch (Exception)
-        {
-            return new List<string>();
-        }
+        catch (Exception) { return new List<string>(); }
     }
 
-    private static string FormatFileSize(long bytes) =>
-    bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1048576.0:0.#} MB";
+    private static string FormatFileSize(long bytes) => bytes < 1024 * 1024
+    ? $"{bytes / 1024.0:0.#} KB"
+    : $"{bytes / 1048576.0:0.#} MB";
 }

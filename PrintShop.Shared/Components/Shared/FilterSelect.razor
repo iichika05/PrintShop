@@ -1,0 +1,19 @@
+<MudSelect T="string" Value="Value" ValueChanged="Changed" ToStringFunc="Show" Variant="Variant.Outlined"
+           Margin="Margin.Dense" Dense="true" Class="ps-sel" aria-label="@Label">
+    <MudSelectItem T="string" Value="@("")">@AllLabel</MudSelectItem>
+    @foreach (var item in Items)
+    {
+        <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
+    }
+</MudSelect>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public IEnumerable<string> Items { get; set; } = Array.Empty<string>();
+    [Parameter] public string AllLabel { get; set; } = "All";
+    [Parameter] public string Label { get; set; } = "";
+
+    private string Show(string? v) => string.IsNullOrEmpty(v) ? AllLabel : v;
+    private Task Changed(string? v) => ValueChanged.InvokeAsync(v ?? "");
+}

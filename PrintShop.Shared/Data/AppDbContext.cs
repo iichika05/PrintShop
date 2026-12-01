@@ -15,6 +15,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CostingMaterialLine> CostingMaterialLines => Set<CostingMaterialLine>();
     public DbSet<CostingOperationLine> CostingOperationLines => Set<CostingOperationLine>();
 
+    /// <summary>Raised after data is saved, so the bell and goal card refresh at once.</summary>
+    public static event Action? Saved;
+
+    public static void NotifySaved()
+    {
+        try { Saved?.Invoke(); } catch (Exception) { /* a screen's refresh must never break a save */ }
+    }
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // SQLite has no real decimal type; REAL keeps ORDER BY / comparisons working.
@@ -30,6 +38,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         m.Entity<Sale>().HasIndex(x => x.Date);
         m.Entity<Expense>().HasIndex(x => x.Date);
         m.Entity<ServicePrice>().HasIndex(x => x.Category);
+        m.Entity<Sale>().HasIndex(x => x.Status);
+        m.Entity<Sale>().HasIndex(x => x.CustomerName);
 
         m.Entity<CostingSheet>().HasMany(x => x.Materials).WithOne(x => x.Sheet)
             .HasForeignKey(x => x.SheetId).OnDelete(DeleteBehavior.Cascade);
@@ -42,13 +52,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         Stamp();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var rows = base.SaveChanges(acceptAllChangesOnSuccess);
+        if (rows > 0) NotifySaved();
+        return rows;
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         Stamp();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var rows = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (rows > 0) NotifySaved();
+        return rows;
     }
 
     /// <summary>Single place for UpdatedAt and the computed Total columns.</summary>

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PrintShop.Data;
@@ -17,6 +17,8 @@ public class AppPreferences
     public bool Compact { get; set; } = true;
     public int Radius { get; set; } = 12;
     public decimal DailyGoal { get; set; } = 500;
+    public string FontKey { get; set; } = "inter";
+    public int FontScale { get; set; } = 100;
 }
 
 public class SettingsService(IDbContextFactory<AppDbContext> factory)

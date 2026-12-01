@@ -1,4 +1,3 @@
-﻿@using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject LookupService Lookups
 @inject SettingsService Prefs
@@ -8,86 +7,39 @@
     <DialogContent>
         <MudGrid Spacing="2">
             <MudItem xs="12">
-                <MudTextField T="string" @bind-Value="_m.Name" Label="Material name" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" MaxLength="200" Immediate="true"
-                              Error="@(_nameError is not null)" ErrorText="@_nameError" />
+                <MudTextField T="string" @bind-Value="_m.Name" Label="Material name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              MaxLength="200" Immediate="true" Error="@(_nameError is not null)" ErrorText="@_nameError" />
             </MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Category" @bind-Value="_m.Category" Options="_categories" /></MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Type" @bind-Value="_m.Type" Options="_types" /></MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Size" @bind-Value="_m.Size" Options="_sizes" /></MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Brand" @bind-Value="_m.Brand" Options="_brands" /></MudItem>
 
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.Category" Label="Category" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" UserAttributes="ListCategory" />
+                <MudNumericField T="decimal" @bind-Value="_m.PackQty" Label="Quantity per pack" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Immediate="true" Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.Type" Label="Type" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" UserAttributes="ListType" />
-            </MudItem>
-
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.Size" Label="Size" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" UserAttributes="ListSize" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.Brand" Label="Brand" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" UserAttributes="ListBrand" />
-            </MudItem>
-
-            <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.PackQty" Label="Quantity per pack" Variant="Variant.Outlined"
-                                 Margin="Margin.Dense" Immediate="true"
-                                 Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.PackPrice" Label="@($"Pack price ({Prefs.Current.Currency})")"
-                                 Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                <MudNumericField T="decimal" @bind-Value="_m.PackPrice" Label="Pack price" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Immediate="true" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
                                  Error="@(_priceError is not null)" ErrorText="@_priceError" />
             </MudItem>
-            <MudItem xs="12">
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Price per piece: @PerPieceText</MudText>
-            </MudItem>
+            <MudItem xs="12"><MudText Typo="Typo.caption" Color="Color.Secondary">Price per piece: @PerPieceText</MudText></MudItem>
 
             <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.InitialStock" Label="Initial stock" Variant="Variant.Outlined"
-                                 Margin="Margin.Dense" Immediate="true"
-                                 Error="@(_stockError is not null)" ErrorText="@_stockError" />
+                <MudNumericField T="decimal" @bind-Value="_m.InitialStock" Label="Initial stock" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Immediate="true" Error="@(_stockError is not null)" ErrorText="@_stockError" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.UsedStock" Label="Used stock" Variant="Variant.Outlined"
-                                 Margin="Margin.Dense" Immediate="true" />
+                <MudNumericField T="decimal" @bind-Value="_m.UsedStock" Label="Used stock" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
             </MudItem>
-            <MudItem xs="12">
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Remaining: @RemainingText</MudText>
-            </MudItem>
+            <MudItem xs="12"><MudText Typo="Typo.caption" Color="Color.Secondary">Remaining: @RemainingText</MudText></MudItem>
 
+            <MudItem xs="12" sm="6"><SuggestField Label="Where you purchased" @bind-Value="_m.WhereBought" Options="_sources" /></MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.WhereBought" Label="Where you purchased" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" UserAttributes="ListSource" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.SupplierLink" Label="Supplier / link" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" MaxLength="300" />
+                <MudTextField T="string" @bind-Value="_m.SupplierLink" Label="Supplier / link" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="300" />
             </MudItem>
         </MudGrid>
-
-        <datalist id="dl-category">@foreach (var v in _categories) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-type">@foreach (var v in _types) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-size">@foreach (var v in _sizes) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-brand">@foreach (var v in _brands) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-source">@foreach (var v in _sources) {
-        <option value="@v"></option>
-                }
-</datalist>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
@@ -97,45 +49,29 @@
 
 @code {
     [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
-
     [Parameter] public Material? Source { get; set; }
-
-    private static readonly Dictionary<string, object> ListCategory = new() { ["list"] = "dl-category" };
-    private static readonly Dictionary<string, object> ListType = new() { ["list"] = "dl-type" };
-    private static readonly Dictionary<string, object> ListSize = new() { ["list"] = "dl-size" };
-    private static readonly Dictionary<string, object> ListBrand = new() { ["list"] = "dl-brand" };
-    private static readonly Dictionary<string, object> ListSource = new() { ["list"] = "dl-source" };
 
     private Material _m = new();
     private List<string> _categories = new(), _types = new(), _sizes = new(), _brands = new(), _sources = new();
     private string? _nameError, _qtyError, _priceError, _stockError;
 
     private string PerPieceText => _m.PackQty > 0
-        ? Prefs.Current.Currency + _m.PricePerPiece.ToString("0.00##", CultureInfo.InvariantCulture)
-        : "—";
-
-    private string RemainingText => _m.Remaining.ToString("0.##", CultureInfo.InvariantCulture);
+        ? Prefs.Current.Currency + _m.PricePerPiece.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture) : "-";
+    private string RemainingText => _m.Remaining.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     protected override async Task OnInitializedAsync()
     {
         await Prefs.EnsureLoadedAsync();
-
-        if (Source is not null)
-        {
-            _m = new Material { Id = Source.Id };
-            Copy(Source, _m);
-        }
+        if (Source is not null) { _m = new Material { Id = Source.Id }; Copy(Source, _m); }
 
         await using var db = await Factory.CreateDbContextAsync();
-        var used = await db.Materials.AsNoTracking()
-            .Select(x => new { x.Category, x.Type, x.Size, x.Brand, x.WhereBought })
-            .ToListAsync();
+        var used = await db.Materials.AsNoTracking().Select(x => new { x.Category, x.Type, x.Size, x.Brand, x.WhereBought }).ToListAsync();
 
-        _categories = Merge(await Lookups.ValuesAsync(LookupGroups.MaterialCategory), used.Select(x => x.Category));
-        _types = Merge(await Lookups.ValuesAsync(LookupGroups.MaterialType), used.Select(x => x.Type));
-        _sizes = Merge(await Lookups.ValuesAsync(LookupGroups.PaperSize), used.Select(x => x.Size));
-        _sources = Merge(await Lookups.ValuesAsync(LookupGroups.PurchasedFrom), used.Select(x => x.WhereBought));
-        _brands = Merge(Enumerable.Empty<string>(), used.Select(x => x.Brand));
+        _categories = FormHelp.Merge(await Lookups.ValuesAsync(LookupGroups.MaterialCategory), used.Select(x => x.Category));
+        _types = FormHelp.Merge(await Lookups.ValuesAsync(LookupGroups.MaterialType), used.Select(x => x.Type));
+        _sizes = FormHelp.Merge(await Lookups.ValuesAsync(LookupGroups.PaperSize), used.Select(x => x.Size));
+        _sources = FormHelp.Merge(await Lookups.ValuesAsync(LookupGroups.PurchasedFrom), used.Select(x => x.WhereBought));
+        _brands = FormHelp.Merge(Enumerable.Empty<string>(), used.Select(x => x.Brand));
     }
 
     private bool Validate()
@@ -150,29 +86,19 @@
     private async Task SaveAsync()
     {
         if (!Validate()) return;
-
         var isNew = _m.Id == 0;
         try
         {
             await using var db = await Factory.CreateDbContextAsync();
-            if (isNew)
-            {
-                var entity = new Material();
-                Copy(_m, entity);
-                db.Materials.Add(entity);
-            }
+            Material entity;
+            if (isNew) { entity = new Material(); db.Materials.Add(entity); }
             else
             {
-                var entity = await db.Materials.FindAsync(_m.Id);
-                if (entity is null)
-                {
-                    Snackbar.Add("This material no longer exists.", Severity.Error);
-                    MudDialog.Cancel();
-                    return;
-                }
-                Copy(_m, entity);
+                var found = await db.Materials.FindAsync(_m.Id);
+                if (found is null) { Snackbar.Add("This material no longer exists.", Severity.Error); MudDialog.Cancel(); return; }
+                entity = found;
             }
-
+            Copy(_m, entity);
             await db.SaveChangesAsync();
             Snackbar.Add(isNew ? "Material added" : "Material updated", Severity.Success);
             MudDialog.Close(DialogResult.Ok(true));
@@ -185,26 +111,18 @@
 
     private void Cancel() => MudDialog.Cancel();
 
-    private static string? N(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
-
     private static void Copy(Material s, Material d)
     {
         d.Name = (s.Name ?? "").Trim();
-        d.Category = N(s.Category);
-        d.Type = N(s.Type);
-        d.Size = N(s.Size);
-        d.Brand = N(s.Brand);
+        d.Category = FormHelp.N(s.Category);
+        d.Type = FormHelp.N(s.Type);
+        d.Size = FormHelp.N(s.Size);
+        d.Brand = FormHelp.N(s.Brand);
         d.PackQty = s.PackQty;
         d.PackPrice = s.PackPrice;
         d.InitialStock = s.InitialStock;
         d.UsedStock = s.UsedStock;
-        d.WhereBought = N(s.WhereBought);
-        d.SupplierLink = N(s.SupplierLink);
+        d.WhereBought = FormHelp.N(s.WhereBought);
+        d.SupplierLink = FormHelp.N(s.SupplierLink);
     }
-
-    private static List<string> Merge(IEnumerable<string> a, IEnumerable<string?> b) =>
-        a.Concat(b.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()))
-         .Distinct(StringComparer.OrdinalIgnoreCase)
-         .OrderBy(v => v)
-         .ToList();
 }

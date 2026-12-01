@@ -4,7 +4,6 @@ using MudBlazor.Services;
 using PrintShop.Components;
 using PrintShop.Data;
 using PrintShop.Services;
-using PrintShop.Shared.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +17,7 @@ builder.Services.AddMudServices(config =>
 
 var dataDir = Path.Combine(builder.Environment.ContentRootPath, "App_Data");
 Directory.CreateDirectory(dataDir);
+CrashLog.Init(dataDir);
 var dbFile = Path.Combine(dataDir, "printshop.db");
 var connectionString = $"Data Source={dbFile}";
 

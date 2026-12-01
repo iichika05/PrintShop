@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject SettingsService Prefs
@@ -7,7 +7,8 @@
 <PageTitle>Dashboard</PageTitle>
 
 <DashboardHero />
-
+<OnboardingCard />
+<BackupReminder />
 <div class="ps-toolbar" style="margin-top:16px">
     <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="Compute"
                   AvailableYears="_years" />

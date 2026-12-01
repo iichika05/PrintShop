@@ -1,4 +1,4 @@
-﻿@inject IDbContextFactory<AppDbContext> Factory
+@inject IDbContextFactory<AppDbContext> Factory
 @inject LookupService Lookups
 @inject SettingsService Prefs
 @inject ISnackbar Snackbar
@@ -6,26 +6,14 @@
 <MudDialog>
     <DialogContent>
         <MudGrid Spacing="2">
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.Category" Label="Category" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              UserAttributes="ListCategory" Error="@(_catError is not null)" ErrorText="@_catError" />
-            </MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Category" @bind-Value="_m.Category" Options="_categories" ErrorText="@_catError" /></MudItem>
             <MudItem xs="12" sm="6">
                 <MudTextField T="string" @bind-Value="_m.Name" Label="Service name" Variant="Variant.Outlined" Margin="Margin.Dense"
                               MaxLength="150" Error="@(_nameError is not null)" ErrorText="@_nameError" />
             </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.PaperType" Label="Paper type" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              UserAttributes="ListPaper" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.Size" Label="Size / dimension" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              UserAttributes="ListSize" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_m.ColorMode" Label="Color (B&W / colored)" Variant="Variant.Outlined"
-                              Margin="Margin.Dense" UserAttributes="ListColor" />
-            </MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Paper type" @bind-Value="_m.PaperType" Options="_papers" /></MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Size / dimension" @bind-Value="_m.Size" Options="_sizes" /></MudItem>
+            <MudItem xs="12" sm="6"><SuggestField Label="Color (B&W / colored)" @bind-Value="_m.ColorMode" Options="_colors" /></MudItem>
             <MudItem xs="12" sm="6">
                 <MudTextField T="string" @bind-Value="_m.Layout" Label="Layout" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
@@ -36,30 +24,14 @@
                 <MudNumericField T="int?" @bind-Value="_m.Microns" Label="Microns (laminate)" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudNumericField T="decimal" @bind-Value="_m.Price" Label="@($"Price ({Prefs.Current.Currency})")" Variant="Variant.Outlined"
-                                 Margin="Margin.Dense" Immediate="true" Error="@(_priceError is not null)" ErrorText="@_priceError" />
+                <MudNumericField T="decimal" @bind-Value="_m.Price" Label="Price" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                 Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
+                                 Error="@(_priceError is not null)" ErrorText="@_priceError" />
             </MudItem>
             <MudItem xs="12" sm="6" Class="d-flex align-center">
-                <label class="ps-check"><input type="checkbox" @bind="_m.IsActive" /> Show in price list and sales quick-pick</label>
+                <MudCheckBox T="bool" @bind-Value="_m.IsActive" Color="Color.Primary" Label="Show in price list and sales quick-pick" />
             </MudItem>
         </MudGrid>
-
-        <datalist id="dl-pcat">@foreach (var v in _categories) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-ppaper">@foreach (var v in _papers) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-psize">@foreach (var v in _sizes) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-pcolor">@foreach (var v in _colors) {
-        <option value="@v"></option>
-                }
-</datalist>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
@@ -69,15 +41,9 @@
 
 @code {
     [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
-
     [Parameter] public ServicePrice? Source { get; set; }
     [Parameter] public bool AsCopy { get; set; }
     [Parameter] public string? DefaultCategory { get; set; }
-
-    private static readonly Dictionary<string, object> ListCategory = new() { ["list"] = "dl-pcat" };
-    private static readonly Dictionary<string, object> ListPaper = new() { ["list"] = "dl-ppaper" };
-    private static readonly Dictionary<string, object> ListSize = new() { ["list"] = "dl-psize" };
-    private static readonly Dictionary<string, object> ListColor = new() { ["list"] = "dl-pcolor" };
 
     private ServicePrice _m = new();
     private List<string> _categories = new(), _papers = new(), _sizes = new(), _colors = new();
@@ -86,24 +52,15 @@
     protected override async Task OnInitializedAsync()
     {
         await Prefs.EnsureLoadedAsync();
-
-        if (Source is not null)
-        {
-            Copy(Source, _m);
-            _m.Id = AsCopy ? 0 : Source.Id;
-        }
-        else if (!string.IsNullOrWhiteSpace(DefaultCategory))
-        {
-            _m.Category = DefaultCategory;
-        }
+        if (Source is not null) { Copy(Source, _m); _m.Id = AsCopy ? 0 : Source.Id; }
+        else if (!string.IsNullOrWhiteSpace(DefaultCategory)) _m.Category = DefaultCategory;
 
         await using var db = await Factory.CreateDbContextAsync();
         var all = await db.ServicePrices.AsNoTracking().ToListAsync();
-
-        _categories = Merge(await Lookups.ValuesAsync(LookupGroups.ServiceCategory), all.Select(x => x.Category));
-        _papers = Merge(Enumerable.Empty<string>(), all.Select(x => x.PaperType));
-        _sizes = Merge(await Lookups.ValuesAsync(LookupGroups.PaperSize), all.Select(x => x.Size));
-        _colors = Merge(new[] { "BLACK AND WHITE", "COLORED" }, all.Select(x => x.ColorMode));
+        _categories = FormHelp.Merge(await Lookups.ValuesAsync(LookupGroups.ServiceCategory), all.Select(x => x.Category));
+        _papers = FormHelp.Merge(Enumerable.Empty<string>(), all.Select(x => x.PaperType));
+        _sizes = FormHelp.Merge(await Lookups.ValuesAsync(LookupGroups.PaperSize), all.Select(x => x.Size));
+        _colors = FormHelp.Merge(new[] { "BLACK AND WHITE", "COLORED" }, all.Select(x => x.ColorMode));
     }
 
     private bool Validate()
@@ -117,7 +74,6 @@
     private async Task SaveAsync()
     {
         if (!Validate()) return;
-
         var isNew = _m.Id == 0;
         try
         {
@@ -125,24 +81,15 @@
             ServicePrice entity;
             if (isNew)
             {
-                entity = new ServicePrice
-                {
-                    SortOrder = (await db.ServicePrices.MaxAsync(x => (int?)x.SortOrder) ?? -1) + 1
-                };
+                entity = new ServicePrice { SortOrder = (await db.ServicePrices.MaxAsync(x => (int?)x.SortOrder) ?? -1) + 1 };
                 db.ServicePrices.Add(entity);
             }
             else
             {
                 var found = await db.ServicePrices.FindAsync(_m.Id);
-                if (found is null)
-                {
-                    Snackbar.Add("This service no longer exists.", Severity.Error);
-                    MudDialog.Cancel();
-                    return;
-                }
+                if (found is null) { Snackbar.Add("This service no longer exists.", Severity.Error); MudDialog.Cancel(); return; }
                 entity = found;
             }
-
             Copy(_m, entity);
             var typed = entity.Category;
             entity.Category = _categories.FirstOrDefault(c => string.Equals(c, typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
@@ -159,23 +106,17 @@
 
     private void Cancel() => MudDialog.Cancel();
 
-    private static string? N(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
-
     private static void Copy(ServicePrice s, ServicePrice d)
     {
         d.Category = (s.Category ?? "").Trim();
         d.Name = (s.Name ?? "").Trim();
-        d.PaperType = N(s.PaperType);
-        d.Size = N(s.Size);
-        d.ColorMode = N(s.ColorMode);
-        d.Layout = N(s.Layout);
-        d.Pieces = N(s.Pieces);
+        d.PaperType = FormHelp.N(s.PaperType);
+        d.Size = FormHelp.N(s.Size);
+        d.ColorMode = FormHelp.N(s.ColorMode);
+        d.Layout = FormHelp.N(s.Layout);
+        d.Pieces = FormHelp.N(s.Pieces);
         d.Microns = s.Microns is > 0 ? s.Microns : null;
         d.Price = s.Price;
         d.IsActive = s.IsActive;
     }
-
-    private static List<string> Merge(IEnumerable<string> a, IEnumerable<string?> b) =>
-        a.Concat(b.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()))
-         .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v).ToList();
 }

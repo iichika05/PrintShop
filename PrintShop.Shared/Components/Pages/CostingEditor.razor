@@ -1,4 +1,4 @@
-﻿@page "/costing/{Id:int}"
+@page "/costing/{Id:int}"
 @using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject SettingsService Prefs
@@ -54,13 +54,10 @@ else
                 @foreach (var l in _mats)
                 {
                     <div class="ps-line">
-                        <select class="ps-select ps-line-main" @bind="l.MaterialId">
-                            <option value="0">Choose material…</option>
-                            @foreach (var m in _materials)
-                            {
-                                <option value="@m.Id">@m.Name · @PerPc(m.PricePerPiece)/pc</option>
-                            }
-                        </select>
+                        <MudSelect T="int" @bind-Value="l.MaterialId" Label="Material" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="ps-line-main">
+    <MudSelectItem T="int" Value="0">Choose material</MudSelectItem>
+    @foreach (var m in _materials) { <MudSelectItem T="int" Value="@m.Id">@m.Name &middot; @PerPc(m.PricePerPiece)/pc</MudSelectItem> }
+</MudSelect>
                         <MudNumericField T="decimal" @bind-Value="l.Qty" Label="Qty" Immediate="true" Min="0"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
                         <span class="ps-line-calc">@PerPc(Unit(l.MaterialId)) each<br /><b>@Prefs.Money(l.Qty * Unit(l.MaterialId))</b></span>

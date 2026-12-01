@@ -1,0 +1,146 @@
+@page "/import"
+@inject ExcelImportService Importer
+@inject IDbContextFactory<AppDbContext> Factory
+@inject IPlatformService Platform
+@inject SettingsService Prefs
+@inject ISnackbar Snackbar
+
+<PageTitle>Import</PageTitle>
+<PageHeader Title="Import from Excel" Subtitle="Bring in your existing spreadsheet records">
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Download" OnClick="TemplateAsync">Excel template</MudButton>
+</PageHeader>
+
+<div class="ps-dash" style="margin-top:0">
+    <div class="ps-s8 ps-stack">
+
+        <div class="ps-card">
+            <div class="ps-card-head"><b>1. Choose your spreadsheet</b><span class="ps-cell-sub">.xlsx</span></div>
+            <p class="ps-help">Use your original printing-business file, or fill in the Excel template. Sheets read: LIST OF MATERIALS, SALES and EXPENSES.</p>
+            <label class="ps-filebtn">
+                <MudIcon Icon="@Icons.Material.Rounded.CloudUpload" Size="Size.Small" />
+                Choose .xlsx file
+                <InputFile OnChange="OnFile" accept=".xlsx" class="ps-hidden" />
+            </label>
+            @if (_fileName is not null) { <span class="ps-cell-sub" style="margin-left:10px">@_fileName</span> }
+            @if (_busy) { <div style="margin-top:12px"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div> }
+        </div>
+
+        @if (_preview is not null)
+        {
+            <div class="ps-card">
+                <div class="ps-card-head"><b>2. Review</b><span class="ps-cell-sub">Duplicates are skipped automatically</span></div>
+
+                <div class="ps-stats">
+                    <StatCard Title="Materials" Value="@_new.Materials.ToString()" Hint="@($"of {_preview.Materials.Count} found")" Icon="@Icons.Material.Rounded.Inventory2" Tone="primary" />
+                    <StatCard Title="Sales" Value="@_new.Sales.ToString()" Hint="@($"of {_preview.Sales.Count} found")" Icon="@Icons.Material.Rounded.Payments" Tone="success" />
+                    <StatCard Title="Expenses" Value="@_new.Expenses.ToString()" Hint="@($"of {_preview.Expenses.Count} found")" Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" />
+                </div>
+
+                @foreach (var n in _preview.Notes) { <div class="ps-hint" style="margin-top:8px">@n</div> }
+
+                <div class="ps-checks">
+                    <MudCheckBox T="bool" @bind-Value="_doM" Color="Color.Primary" Label="Materials" />
+                    <MudCheckBox T="bool" @bind-Value="_doS" Color="Color.Primary" Label="Sales" />
+                    <MudCheckBox T="bool" @bind-Value="_doE" Color="Color.Primary" Label="Expenses" />
+                </div>
+
+                @if (_preview.Sales.Count > 0)
+                {
+                    <div class="ps-cell-sub">Sample sales</div>
+                    <div class="ps-scroll"><table class="ps-table"><thead><tr><th>Date</th><th>Customer</th><th>Order</th><th class="num">Total</th></tr></thead><tbody>
+                        @foreach (var s in _preview.Sales.Take(4)) { <tr><td>@s.Date.ToString("dd MMM yyyy")</td><td>@s.CustomerName</td><td>@s.OrderName</td><td class="num">@Prefs.Money(s.Quantity * s.UnitPrice)</td></tr> }
+                    </tbody></table></div>
+                }
+                @if (_preview.Expenses.Count > 0)
+                {
+                    <div class="ps-cell-sub" style="margin-top:8px">Sample expenses</div>
+                    <div class="ps-scroll"><table class="ps-table"><thead><tr><th>Date</th><th>Item</th><th>Type</th><th class="num">Total</th></tr></thead><tbody>
+                        @foreach (var x in _preview.Expenses.Take(4)) { <tr><td>@x.Date.ToString("dd MMM yyyy")</td><td>@x.Name</td><td>@x.ExpenseType</td><td class="num">@Prefs.Money(x.Quantity * x.UnitCost)</td></tr> }
+                    </tbody></table></div>
+                }
+                @if (_preview.Materials.Count > 0)
+                {
+                    <div class="ps-cell-sub" style="margin-top:8px">Sample materials</div>
+                    <div class="ps-scroll"><table class="ps-table"><thead><tr><th>Material</th><th>Size</th><th class="num">Pack</th><th class="num">Price</th></tr></thead><tbody>
+                        @foreach (var m in _preview.Materials.Take(4)) { <tr><td>@m.Name</td><td>@m.Size</td><td class="num">@m.PackQty.ToString("0.##")</td><td class="num">@Prefs.Money(m.PackPrice)</td></tr> }
+                    </tbody></table></div>
+                }
+
+                <div class="ps-form-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Check" OnClick="CommitAsync"
+                               Disabled="@(_busy || !(_doM || _doS || _doE) || _preview.Total == 0)">Import now</MudButton>
+                </div>
+            </div>
+        }
+
+        @if (_result is not null)
+        {
+            <div class="ps-card">
+                <div class="ps-card-head"><b>Done</b></div>
+                <p class="ps-help" style="margin:0 0 10px">Imported <b>@_result.Materials</b> material(s), <b>@_result.Sales</b> sale(s) and <b>@_result.Expenses</b> expense(s). @_result.Skipped duplicate(s) were skipped.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <MudButton Href="/sales" Variant="Variant.Outlined" Color="Color.Primary">View sales</MudButton>
+                    <MudButton Href="/expenses" Variant="Variant.Outlined" Color="Color.Primary">View expenses</MudButton>
+                    <MudButton Href="/inventory" Variant="Variant.Outlined" Color="Color.Primary">View inventory</MudButton>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="ps-s4 ps-stack">
+        <div class="ps-card">
+            <div class="ps-card-head"><b>How it works</b></div>
+            <p class="ps-help">Columns are matched by their heading, so extra columns are fine. Seller, store and category names found in the file are added to your lists. A blank paid/unpaid cell counts as paid. Rows without a date are skipped.</p>
+            <p class="ps-help" style="margin:0">No file yet? Download the Excel template, fill it in and import it here.</p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ImportPreview? _preview;
+    private ImportResult? _result;
+    private (int Materials, int Sales, int Expenses) _new;
+    private string? _fileName;
+    private bool _busy, _doM = true, _doS = true, _doE = true;
+
+    protected override async Task OnInitializedAsync() => await Prefs.EnsureLoadedAsync();
+
+    private async Task OnFile(InputFileChangeEventArgs e)
+    {
+        _result = null;
+        _preview = null;
+        _fileName = e.File.Name;
+        _busy = true;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 30 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _preview = await Importer.ParseAsync(ms.ToArray());
+            _new = await ImportTools.CountNewAsync(Factory, _preview);
+            _doM = _preview.Materials.Count > 0;
+            _doS = _preview.Sales.Count > 0;
+            _doE = _preview.Expenses.Count > 0;
+        }
+        catch (Exception ex) { Snackbar.Add("Couldn't read that file: " + ex.Message, Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task CommitAsync()
+    {
+        if (_preview is null) return;
+        _busy = true;
+        try
+        {
+            _result = await Importer.CommitAsync(_preview, _doM, _doS, _doE);
+            _preview = null;
+            Snackbar.Add("Import finished", Severity.Success);
+        }
+        catch (Exception ex) { Snackbar.Add("Import failed: " + ex.GetBaseException().Message, Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private Task TemplateAsync() =>
+        Platform.SaveFileAsync("PrintShop-import-template.xlsx", ImportTools.BuildTemplate(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}

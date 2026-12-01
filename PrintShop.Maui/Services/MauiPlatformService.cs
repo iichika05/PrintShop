@@ -1,4 +1,4 @@
-﻿using PrintShop.Services;
+using PrintShop.Services;
 
 namespace PrintShop.Maui;
 

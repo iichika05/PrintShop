@@ -1,0 +1,23 @@
+<MudAutocomplete T="string" Label="@Label" Value="Value" ValueChanged="Changed" SearchFunc="Search"
+                 CoerceValue="true" ResetValueOnEmptyText="true" Clearable="true" MaxItems="8"
+                 Variant="Variant.Outlined" Margin="Margin.Dense"
+                 Error="@(ErrorText is not null)" ErrorText="@ErrorText" />
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public IEnumerable<string> Options { get; set; } = Array.Empty<string>();
+    [Parameter] public string? ErrorText { get; set; }
+
+    private Task Changed(string? v) => ValueChanged.InvokeAsync(v);
+
+    private Task<IEnumerable<string>> Search(string? text, CancellationToken ct)
+    {
+        var q = (text ?? "").Trim();
+        IEnumerable<string> result = q.Length == 0
+            ? Options.Take(8)
+            : Options.Where(o => o.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(8);
+        return Task.FromResult(result);
+    }
+}

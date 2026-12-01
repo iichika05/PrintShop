@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
 	<PropertyGroup>
 		<TargetFrameworks>net9.0-android</TargetFrameworks>
@@ -11,13 +11,12 @@
 		<EnableDefaultCssItems>false</EnableDefaultCssItems>
 
 		<ApplicationTitle>PrintShop</ApplicationTitle>
-		<!-- lowercase; choose once and never change it later (it is the app's identity for updates) -->
 		<ApplicationId>com.printshop.app</ApplicationId>
-		<ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-		<ApplicationVersion>1</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
+		<ApplicationVersion>7</ApplicationVersion>
+
 		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 
-		<!-- EF Core and MudBlazor use reflection: don't trim them away -->
 		<PublishTrimmed>false</PublishTrimmed>
 		<AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
 	</PropertyGroup>
@@ -25,6 +24,11 @@
 	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
 		<AndroidPackageFormat>apk</AndroidPackageFormat>
 		<RuntimeIdentifier>android-arm64</RuntimeIdentifier>
+
+		<!-- Disable trimming and AOT for compatibility -->
+		<PublishTrimmed>false</PublishTrimmed>
+		<RunAOTCompilation>false</RunAOTCompilation>
+		<AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -36,6 +40,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
 		<PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="9.0.*" />
 	</ItemGroup>

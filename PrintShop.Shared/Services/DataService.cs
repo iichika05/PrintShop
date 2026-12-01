@@ -9,6 +9,8 @@ public sealed record DbInfo(string ConnectionString, string FilePath);
 
 public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
 {
+    private const string LastBackupKey = "last-backup";
+
     public (string Path, long Bytes) GetInfo() =>
         (info.FilePath, File.Exists(info.FilePath) ? new FileInfo(info.FilePath).Length : 0);
 
@@ -25,9 +27,29 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
                 await dst.OpenAsync();
                 src.BackupDatabase(dst);
             }
-            return await File.ReadAllBytesAsync(temp);
+
+            var bytes = await File.ReadAllBytesAsync(temp);
+            await MarkBackupAsync();
+            return bytes;
         }
         finally { TryDelete(temp); }
+    }
+
+    public async Task<DateTime?> LastBackupAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var row = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(a => a.Key == LastBackupKey);
+        return row is not null && DateTime.TryParse(row.Value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+    }
+
+    private async Task MarkBackupAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var now = DateTime.UtcNow.ToString("O");
+        var row = await db.AppSettings.FirstOrDefaultAsync(a => a.Key == LastBackupKey);
+        if (row is null) db.AppSettings.Add(new AppSetting { Key = LastBackupKey, Value = now });
+        else row.Value = now;
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Replaces ALL data with an uploaded backup. Returns an error message, or null on success.</summary>
@@ -58,6 +80,7 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
 
             await using var db = await factory.CreateDbContextAsync();
             await db.Database.MigrateAsync();   // bring older backups up to the current schema
+            AppDbContext.NotifySaved();
             return null;
         }
         catch (Exception ex)
@@ -83,6 +106,7 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
             db.AppSettings.Add(new AppSetting { Key = "demo-off", Value = "1" });
             await db.SaveChangesAsync();
         }
+        AppDbContext.NotifySaved();
     }
 
     private static void TryDelete(string path)

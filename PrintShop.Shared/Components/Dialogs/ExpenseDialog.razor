@@ -1,4 +1,3 @@
-﻿@using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject LookupService Lookups
 @inject SettingsService Prefs
@@ -8,28 +7,17 @@
     <DialogContent>
         <MudGrid Spacing="2">
             <MudItem xs="12">
-                <MudTextField T="string" @bind-Value="_m.Name" @bind-Value:after="OnNameChanged" Immediate="true"
-                              Label="What did you buy?" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="200"
-                              UserAttributes="ListNames" Error="@(_nameError is not null)" ErrorText="@_nameError" />
+                <SuggestField Label="What did you buy?" Value="_m.Name" ValueChanged="OnNameChanged" Options="_names" ErrorText="@_nameError" />
             </MudItem>
 
             <MudItem xs="12" sm="6">
-                <div class="ps-field">
-                    <label>Expense type</label>
-                    <select class="ps-select" @bind="_m.ExpenseType">
-                        <option value="">—</option>
-                        @foreach (var v in _expenseTypes)
-                        {
-                            <option value="@v">@v</option>
-                        }
-                    </select>
-                </div>
+                <MudSelect T="string" @bind-Value="_m.ExpenseType" Label="Expense type" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                    @foreach (var v in _expenseTypes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                </MudSelect>
             </MudItem>
             <MudItem xs="12" sm="6">
-                <div class="ps-field">
-                    <label>Date</label>
-                    <input type="date" class="ps-input" @bind="_m.Date" @bind:format="yyyy-MM-dd" />
-                </div>
+                <MudDatePicker Label="Date" @bind-Date="DateValue" Variant="Variant.Outlined" Margin="Margin.Dense" Editable="true" DateFormat="dd MMM yyyy" />
             </MudItem>
 
             <MudItem xs="6">
@@ -37,70 +25,41 @@
                                  Immediate="true" Min="1" Error="@(_qtyError is not null)" ErrorText="@_qtyError" />
             </MudItem>
             <MudItem xs="6">
-                <MudNumericField T="decimal" @bind-Value="_m.UnitCost" Label="@($"Cost each ({Prefs.Current.Currency})")"
-                                 Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                <MudNumericField T="decimal" @bind-Value="_m.UnitCost" Label="Cost each" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Immediate="true" Adornment="Adornment.Start" AdornmentText="@Prefs.Current.Currency"
                                  Error="@(_costError is not null)" ErrorText="@_costError" />
             </MudItem>
 
-            <MudItem xs="12">
-                <div class="ps-total"><span>Total</span><span>@Cur(_m.Quantity * _m.UnitCost)</span></div>
-            </MudItem>
+            <MudItem xs="12"><div class="ps-total"><span>Total</span><span>@Cur(_m.Quantity * _m.UnitCost)</span></div></MudItem>
 
             @if (_m.Id == 0 && _match is not null)
             {
                 <MudItem xs="12">
                     <div class="ps-hint">
-                        <label class="ps-check">
-                            <input type="checkbox" @bind="_restock" />
-                            <span>Add <b>@Num(_m.Quantity * _match.PackQty) pcs</b> to “@_match.Name” stock in Inventory</span>
-                        </label>
+                        <MudCheckBox T="bool" @bind-Value="_restock" Color="Color.Primary"
+                                     Label="@($"Add {Num(_m.Quantity * _match.PackQty)} pcs to {_match.Name} stock in Inventory")" />
                     </div>
                 </MudItem>
             }
 
             <MudItem xs="6" sm="4">
-                <div class="ps-field">
-                    <label>Payment mode</label>
-                    <select class="ps-select" @bind="_m.PaymentMode">
-                        <option value="">—</option>
-                        @foreach (var v in _modes)
-                        {
-                            <option value="@v">@v</option>
-                        }
-                    </select>
-                </div>
+                <MudSelect T="string" @bind-Value="_m.PaymentMode" Label="Payment mode" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                    @foreach (var v in _modes) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                </MudSelect>
             </MudItem>
             <MudItem xs="6" sm="4">
-                <div class="ps-field">
-                    <label>Purchased by</label>
-                    <select class="ps-select" @bind="_m.PurchasedBy">
-                        <option value="">—</option>
-                        @foreach (var v in _buyers)
-                        {
-                            <option value="@v">@v</option>
-                        }
-                    </select>
-                </div>
+                <MudSelect T="string" @bind-Value="_m.PurchasedBy" Label="Purchased by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelectItem T="string" Value="@("")">-</MudSelectItem>
+                    @foreach (var v in _buyers) { <MudSelectItem T="string" Value="@v">@v</MudSelectItem> }
+                </MudSelect>
             </MudItem>
-            <MudItem xs="12" sm="4">
-                <MudTextField T="string" @bind-Value="_m.Supplier" Label="Supplier" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              MaxLength="120" UserAttributes="ListSuppliers" />
-            </MudItem>
+            <MudItem xs="12" sm="4"><SuggestField Label="Supplier" @bind-Value="_m.Supplier" Options="_suppliers" /></MudItem>
 
             <MudItem xs="12">
-                <MudTextField T="string" @bind-Value="_m.Remark" Label="Remark" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              Lines="2" MaxLength="500" />
+                <MudTextField T="string" @bind-Value="_m.Remark" Label="Remark" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" MaxLength="500" />
             </MudItem>
         </MudGrid>
-
-        <datalist id="dl-xnames">@foreach (var v in _names) {
-        <option value="@v"></option>
-                }
-</datalist>
-        <datalist id="dl-xsuppliers">@foreach (var v in _suppliers) {
-        <option value="@v"></option>
-                }
-</datalist>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
@@ -114,13 +73,9 @@
 
 @code {
     [CascadingParameter] public IMudDialogInstance MudDialog { get; set; } = default!;
-
     [Parameter] public Expense? Source { get; set; }
 
     private sealed record MatInfo(int Id, string Name, decimal PackQty);
-
-    private static readonly Dictionary<string, object> ListNames = new() { ["list"] = "dl-xnames" };
-    private static readonly Dictionary<string, object> ListSuppliers = new() { ["list"] = "dl-xsuppliers" };
 
     private Expense _m = new();
     private List<MatInfo> _materials = new();
@@ -129,10 +84,15 @@
     private List<string> _names = new(), _suppliers = new(), _expenseTypes = new(), _modes = new(), _buyers = new();
     private string? _nameError, _qtyError, _costError;
 
+    private DateTime? DateValue
+    {
+        get => _m.Date;
+        set => _m.Date = (value ?? DateTime.Today).Date;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await Prefs.EnsureLoadedAsync();
-
         var types = await Lookups.ValuesAsync(LookupGroups.ExpenseType);
         var modes = await Lookups.ValuesAsync(LookupGroups.PaymentMode);
         var buyers = await Lookups.ValuesAsync(LookupGroups.Seller);
@@ -149,32 +109,27 @@
             _m.PurchasedBy = buyers.FirstOrDefault();
         }
 
-        _expenseTypes = With(types, _m.ExpenseType);
-        _modes = With(modes, _m.PaymentMode);
-        _buyers = With(buyers, _m.PurchasedBy);
+        _expenseTypes = FormHelp.With(types, _m.ExpenseType);
+        _modes = FormHelp.With(modes, _m.PaymentMode);
+        _buyers = FormHelp.With(buyers, _m.PurchasedBy);
 
         await using var db = await Factory.CreateDbContextAsync();
-
         var mats = await db.Materials.AsNoTracking().Select(x => new { x.Id, x.Name, x.PackQty }).ToListAsync();
         _materials = mats.Select(x => new MatInfo(x.Id, x.Name, x.PackQty)).ToList();
 
-        var past = await db.Expenses.AsNoTracking()
-            .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(400)
+        var past = await db.Expenses.AsNoTracking().OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Take(400)
             .Select(x => new { x.Name, x.Supplier }).ToListAsync();
 
-        _names = _materials.Select(x => x.Name).Concat(past.Select(x => x.Name))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
+        _names = _materials.Select(x => x.Name).Concat(past.Select(x => x.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var stores = await Lookups.ValuesAsync(LookupGroups.PurchasedFrom);
-        _suppliers = stores.Concat(past.Select(x => x.Supplier).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _suppliers = FormHelp.Merge(stores, past.Select(x => x.Supplier));
     }
 
-    private void OnNameChanged()
+    private void OnNameChanged(string? value)
     {
-        var typed = (_m.Name ?? "").Trim();
-        _match = typed.Length == 0 ? null
-            : _materials.FirstOrDefault(x => string.Equals(x.Name, typed, StringComparison.OrdinalIgnoreCase));
+        _m.Name = value ?? "";
+        var typed = _m.Name.Trim();
+        _match = typed.Length == 0 ? null : _materials.FirstOrDefault(x => string.Equals(x.Name, typed, StringComparison.OrdinalIgnoreCase));
         _restock = _match is not null;
     }
 
@@ -189,45 +144,29 @@
     private async Task SaveAsync(bool again)
     {
         if (!Validate()) return;
-
         var isNew = _m.Id == 0;
         try
         {
             await using var db = await Factory.CreateDbContextAsync();
             Expense entity;
-            if (isNew)
-            {
-                entity = new Expense();
-                db.Expenses.Add(entity);
-            }
+            if (isNew) { entity = new Expense(); db.Expenses.Add(entity); }
             else
             {
                 var found = await db.Expenses.FindAsync(_m.Id);
-                if (found is null)
-                {
-                    Snackbar.Add("This expense no longer exists.", Severity.Error);
-                    MudDialog.Cancel();
-                    return;
-                }
+                if (found is null) { Snackbar.Add("This expense no longer exists.", Severity.Error); MudDialog.Cancel(); return; }
                 entity = found;
             }
-
             Copy(_m, entity);
 
             var restocked = false;
             if (isNew && _restock && _match is not null)
             {
                 var material = await db.Materials.FindAsync(_match.Id);
-                if (material is not null)
-                {
-                    material.InitialStock += entity.Quantity * material.PackQty;
-                    restocked = true;
-                }
+                if (material is not null) { material.InitialStock += entity.Quantity * material.PackQty; restocked = true; }
             }
 
             await db.SaveChangesAsync();
-
-            Snackbar.Add(isNew ? (restocked ? "Expense saved · stock updated" : "Expense saved") : "Expense updated", Severity.Success);
+            Snackbar.Add(isNew ? (restocked ? "Expense saved - stock updated" : "Expense saved") : "Expense updated", Severity.Success);
             MudDialog.Close(DialogResult.Ok(again ? "again" : "saved"));
         }
         catch (DbUpdateException ex)
@@ -237,29 +176,19 @@
     }
 
     private void Cancel() => MudDialog.Cancel();
-
-    private string Cur(decimal d) => Prefs.Current.Currency + d.ToString("N2", CultureInfo.InvariantCulture);
-    private static string Num(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
-    private static string? N(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+    private string Cur(decimal d) => FormHelp.Cur(Prefs.Current.Currency, d);
+    private static string Num(decimal d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static void Copy(Expense s, Expense d)
     {
         d.Name = (s.Name ?? "").Trim();
-        d.ExpenseType = N(s.ExpenseType);
+        d.ExpenseType = FormHelp.N(s.ExpenseType);
         d.Quantity = s.Quantity;
         d.UnitCost = s.UnitCost;
         d.Date = s.Date.Date;
-        d.PaymentMode = N(s.PaymentMode);
-        d.PurchasedBy = N(s.PurchasedBy);
-        d.Supplier = N(s.Supplier);
-        d.Remark = N(s.Remark);
-    }
-
-    private static List<string> With(List<string> list, string? current)
-    {
-        var copy = new List<string>(list);
-        if (!string.IsNullOrWhiteSpace(current) && !copy.Contains(current, StringComparer.OrdinalIgnoreCase))
-            copy.Add(current);
-        return copy;
+        d.PaymentMode = FormHelp.N(s.PaymentMode);
+        d.PurchasedBy = FormHelp.N(s.PurchasedBy);
+        d.Supplier = FormHelp.N(s.Supplier);
+        d.Remark = FormHelp.N(s.Remark);
     }
 }

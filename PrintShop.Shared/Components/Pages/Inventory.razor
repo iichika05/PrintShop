@@ -1,4 +1,4 @@
-﻿@page "/inventory"
+@page "/inventory"
 @using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject SettingsService Prefs
@@ -43,13 +43,7 @@ else
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search"
                           Immediate="true" DebounceInterval="200" Clearable="true" />
 
-            <select class="ps-select" @bind="_category" @bind:after="ApplyFilter">
-                <option value="">All categories</option>
-                @foreach (var c in _categories)
-                {
-                    <option value="@c">@c</option>
-                }
-            </select>
+            <FilterSelect Label="Category" AllLabel="All categories" Items="_categories" @bind-Value="_category" @bind-Value:after="ApplyFilter" />
 
             <div class="ps-seg-group">
                 <button type="button" class="@SegClass(null)" @onclick="@(() => SetStatus(null))">All</button>

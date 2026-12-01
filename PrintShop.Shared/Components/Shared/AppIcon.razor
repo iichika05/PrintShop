@@ -1,0 +1,15 @@
+@if (Boxed)
+{
+    <span class="ps-logo-box" style="width:@(Size)px;height:@(Size)px">@Glyph</span>
+}
+else
+{
+    @Glyph
+}
+
+@code {
+    [Parameter] public bool Boxed { get; set; }
+    [Parameter] public int Size { get; set; } = 40;
+
+    private RenderFragment Glyph => @<svg viewBox="14 22 68 56" width="@(Boxed ? Size * 62 / 100 : Size)" height="@(Boxed ? Size * 62 / 100 : Size)" aria-hidden="true" fill="currentColor"><path d="M30 34h36v-8H30zM24 38h48a6 6 0 0 1 6 6v20H66v10H30V64H18V44a6 6 0 0 1 6-6zm12 22v8h24v-8z" /></svg>;
+}

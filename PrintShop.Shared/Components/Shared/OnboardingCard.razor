@@ -1,0 +1,26 @@
+@inject IDbContextFactory<AppDbContext> Factory
+
+@if (_empty)
+{
+    <div class="ps-card ps-onboard">
+        <AppIcon Boxed="true" Size="52" />
+        <div class="grow">
+            <b>Welcome to PrintShop</b>
+            <div class="ps-cell-sub">Your records are empty. Bring in your existing spreadsheet, or start with your first sale.</div>
+        </div>
+        <div class="ps-onboard-actions">
+            <MudButton Href="/import" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.CloudUpload">Import Excel</MudButton>
+            <MudButton Href="/sales?new=1" Variant="Variant.Outlined" Color="Color.Primary">First sale</MudButton>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _empty = !await db.Sales.AnyAsync() && !await db.Expenses.AnyAsync() && !await db.Materials.AnyAsync();
+    }
+}

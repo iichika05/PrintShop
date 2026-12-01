@@ -1,21 +1,33 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>PrintShop</title>
     <base href="/" />
+    <style>
+        html,body{margin:0;height:100%;background:#0F766E}
+        .boot{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:22px;background:linear-gradient(160deg,#0F766E,#0a3d3a);color:#fff;font-family:system-ui,Roboto,sans-serif}
+        .boot svg{width:84px;height:84px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.35))}
+        .boot-bar{width:120px;height:4px;overflow:hidden;border-radius:4px;background:rgba(255,255,255,.2)}
+        .boot-bar i{display:block;width:40%;height:100%;border-radius:4px;background:#fff;animation:boot 1s ease-in-out infinite}
+        @keyframes boot{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+    </style>
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    <link href="_content/PrintShop.Shared/app.css" rel="stylesheet" />
-    <link href="_content/PrintShop.Shared/theme.css" rel="stylesheet" />
+    <link href="_content/PrintShop.Shared/ps.css?v=4" rel="stylesheet" />
 </head>
-<body>
-    <div id="app">Loading…</div>
+<body class="ps-native">
+    <div id="app">
+        <div class="boot">
+            <svg viewBox="14 22 68 56" fill="#fff" aria-hidden="true"><path d="M30 34h36v-8H30zM24 38h48a6 6 0 0 1 6 6v20H66v10H30V64H18V44a6 6 0 0 1 6-6zm12 22v8h24v-8z"/></svg>
+            <div class="boot-bar"><i></i></div>
+        </div>
+    </div>
 
     <div id="blazor-error-ui">
         An unhandled error has occurred.
         <a href="." class="reload">Reload</a>
-        <span class="dismiss">🗙</span>
+        <span class="dismiss">x</span>
     </div>
 
     <script src="_framework/blazor.webview.js" autostart="false"></script>

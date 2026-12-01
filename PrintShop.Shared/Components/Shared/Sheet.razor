@@ -1,0 +1,18 @@
+@if (Open)
+{
+    <div class="ps-backdrop" @onclick="Close"></div>
+    <section class="ps-sheet" role="dialog" aria-label="@Title">
+        <div class="ps-sheet-grip"></div>
+        <div class="ps-sheet-title">@Title</div>
+        @ChildContent
+    </section>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private Task Close() => OpenChanged.InvokeAsync(false);
+}

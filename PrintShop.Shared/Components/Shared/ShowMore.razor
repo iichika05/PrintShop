@@ -1,0 +1,13 @@
+﻿@if (Total > Take)
+{
+    <button type="button" class="ps-showmore" @onclick="More">Show more (@(Total - Take) left)</button>
+}
+
+@code {
+    [Parameter] public int Total { get; set; }
+    [Parameter] public int Take { get; set; }
+    [Parameter] public EventCallback<int> TakeChanged { get; set; }
+    [Parameter] public int Step { get; set; } = 30;
+
+    private Task More() => TakeChanged.InvokeAsync(Take + Step);
+}

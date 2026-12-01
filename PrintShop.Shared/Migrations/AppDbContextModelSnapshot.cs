@@ -345,7 +345,11 @@ namespace PrintShop.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CustomerName");
+
                     b.HasIndex("Date");
+
+                    b.HasIndex("Status");
 
                     b.ToTable("Sales");
                 });

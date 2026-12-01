@@ -1,6 +1,7 @@
 ﻿@inject IPlatformService Platform
 @inject UpdateService Updates
 @inject ISnackbar Snackbar
+@using System.Text
 
 <div class="ps-dash" style="margin-top:0">
     <div class="ps-card ps-s8">
@@ -47,6 +48,7 @@
                 </div>
             }
         }
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.BugReport" OnClick="ShareLogAsync">Share diagnostic log</MudButton>
     </div>
 </div>
 
@@ -107,6 +109,12 @@
             _busy = false;
             _downloading = false;
         }
+
+    }
+    private Task ShareLogAsync()
+    {
+        var log = CrashLog.ReadAll();
+        return Platform.SaveFileAsync("printshop-log.txt", Encoding.UTF8.GetBytes(log.Length == 0 ? "No errors recorded." : log), "text/plain");
     }
 
     private static string Size(long bytes) => bytes <= 0 ? "" : $"{bytes / 1048576.0:0.#} MB";

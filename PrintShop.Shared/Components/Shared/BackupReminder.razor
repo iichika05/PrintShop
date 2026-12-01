@@ -1,0 +1,47 @@
+﻿@inject DataService Data
+@inject IDbContextFactory<AppDbContext> Factory
+@inject IPlatformService Platform
+@inject ISnackbar Snackbar
+
+@if (_show)
+{
+    <div class="ps-hint ps-remind">
+        <MudIcon Icon="@Icons.Material.Rounded.Backup" Size="Size.Small" />
+        <span>@_text</span>
+        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="BackupAsync">Back up now</MudButton>
+    </div>
+}
+
+@code {
+    private bool _show;
+    private string _text = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        if (!await db.Sales.AnyAsync() && !await db.Expenses.AnyAsync()) return;
+
+        var last = await Data.LastBackupAsync();
+        var days = last is null ? int.MaxValue : (int)(DateTime.UtcNow - last.Value).TotalDays;
+        if (days < 14) return;
+
+        _text = last is null
+            ? "You haven't backed up yet. Your data only lives on this device."
+            : $"Your last backup was {days} days ago.";
+        _show = true;
+    }
+
+    private async Task BackupAsync()
+    {
+        try
+        {
+            var bytes = await Data.BackupAsync();
+            await Platform.SaveFileAsync($"printshop-backup-{DateTime.Now:yyyyMMdd-HHmm}.db", bytes, "application/octet-stream");
+            _show = false;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Backup failed: " + ex.Message, Severity.Error);
+        }
+    }
+}

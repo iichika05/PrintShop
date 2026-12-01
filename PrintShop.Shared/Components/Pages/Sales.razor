@@ -1,4 +1,4 @@
-﻿@page "/sales"
+@page "/sales"
 @using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject SettingsService Prefs
@@ -38,13 +38,7 @@ else
 
         @if (_sellers.Count > 1)
         {
-            <select class="ps-select" @bind="_seller" @bind:after="ApplyFilter" aria-label="Seller">
-                <option value="">All sellers</option>
-                @foreach (var s in _sellers)
-                {
-                    <option value="@s">@s</option>
-                }
-            </select>
+            <FilterSelect Label="Seller" AllLabel="All sellers" Items="_sellers" @bind-Value="_seller" @bind-Value:after="ApplyFilter" />
         }
 
         <div class="ps-seg-group">

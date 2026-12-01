@@ -1,4 +1,4 @@
-﻿@page "/expenses"
+@page "/expenses"
 @using System.Globalization
 @inject IDbContextFactory<AppDbContext> Factory
 @inject SettingsService Prefs
@@ -35,13 +35,7 @@ else
         <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="ApplyFilter"
                       AvailableYears="_years" />
 
-        <select class="ps-select" @bind="_type" @bind:after="ApplyFilter" aria-label="Expense type">
-            <option value="">All types</option>
-            @foreach (var t in _types)
-            {
-                <option value="@t">@t</option>
-            }
-        </select>
+        <FilterSelect Label="Expense type" AllLabel="All types" Items="_types" @bind-Value="_type" @bind-Value:after="ApplyFilter" />
     </div>
 
     @if (_breakdown.Count > 0)

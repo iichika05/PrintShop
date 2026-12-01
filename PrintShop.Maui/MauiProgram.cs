@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MudBlazor.Services;
 using PrintShop.Data;
@@ -10,7 +10,12 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        SQLitePCL.Batteries_V2.Init();   // make sure the native SQLite library is loaded on Android
+
         var builder = MauiApp.CreateBuilder();
+        CrashLog.Init(FileSystem.AppDataDirectory);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write("UnhandledException", (Exception)e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write("UnobservedTask", e.Exception); e.SetObserved(); };
         builder.UseMauiApp<App>();
 
         builder.Services.AddMauiBlazorWebView();
@@ -25,7 +30,7 @@ public static class MauiProgram
             config.SnackbarConfiguration.VisibleStateDuration = 3000;
         });
 
-        // database inside the app's private storage (survives app updates, removed on uninstall)
+        // the database lives in the app's private storage (kept on app updates, removed on uninstall)
         var dbFile = Path.Combine(FileSystem.AppDataDirectory, "printshop.db");
         var connectionString = $"Data Source={dbFile}";
 
