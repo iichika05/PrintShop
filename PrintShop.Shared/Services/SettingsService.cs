@@ -9,7 +9,7 @@ namespace PrintShop.Services;
 public class AppPreferences
 {
     public string BusinessName { get; set; } = "PrintShop";
-    public string Currency { get; set; } = "₱";
+    public string Currency { get; set; } = "\u20B1";
     public int LowStockThreshold { get; set; } = 5;
     public string Primary { get; set; } = "#0F766E";
     public string Secondary { get; set; } = "#F59E0B";
@@ -19,12 +19,20 @@ public class AppPreferences
     public decimal DailyGoal { get; set; } = 500;
     public string FontKey { get; set; } = "inter";
     public int FontScale { get; set; } = 100;
+
+    public bool SetupDone { get; set; }
+    public string UserName { get; set; } = "";
+    public string UserRole { get; set; } = "Owner";
+    public string AvatarKind { get; set; } = "initials";   // initials | icon | photo
+    public string AvatarColor { get; set; } = "";
+    public string AvatarIcon { get; set; } = "person";
+    public string? AvatarPhoto { get; set; }
 }
 
 public class SettingsService(IDbContextFactory<AppDbContext> factory)
 {
     private const string Key = "preferences";
-    private bool _loaded;
+    private bool _loaded, _setupChecked;
 
     public AppPreferences Current { get; private set; } = new();
     public event Action? Changed;
@@ -61,6 +69,24 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         Changed?.Invoke();
     }
 
+    /// <summary>True on a brand-new install. If the database already has records, setup is marked done automatically.</summary>
+    public async Task<bool> NeedsSetupAsync()
+    {
+        await EnsureLoadedAsync();
+        if (Current.SetupDone) return false;
+        if (_setupChecked) return true;
+        _setupChecked = true;
+
+        await using var db = await factory.CreateDbContextAsync();
+        var hasData = await db.Sales.AnyAsync() || await db.Expenses.AnyAsync() || await db.Materials.AnyAsync();
+        if (hasData)
+        {
+            await UpdateAsync(p => p.SetupDone = true);
+            return false;
+        }
+        return true;
+    }
+
     public string Money(decimal value) =>
-    (value < 0 ? "-" : "") + Current.Currency + Math.Abs(value).ToString("N2", CultureInfo.InvariantCulture);
+        (value < 0 ? "-" : "") + Current.Currency + Math.Abs(value).ToString("N2", CultureInfo.InvariantCulture);
 }

@@ -1,6 +1,6 @@
 @using System.Net.NetworkInformation
 @using System.Net.Sockets
-@inject DataService DataSvc
+@inject DataService BackupSvc
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IPlatformService Platform
@@ -8,25 +8,37 @@
 
 <div class="ps-dash" style="margin-top:0">
 
-    <div class="ps-card ps-s8">
-        <div class="ps-card-head"><b>Import from Excel</b></div>
-        <p class="ps-help">Bring in your existing spreadsheet (materials, sales and expenses). You see a preview first, duplicates are skipped, and it is safe to run more than once.</p>
-        <MudButton Href="/import" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.CloudUpload">Open the import page</MudButton>
-    </div>
-
-    <div class="ps-s4 ps-stack">
+    <div class="ps-s8 ps-stack">
         <div class="ps-card">
-            <div class="ps-card-head"><b>Backup &amp; restore</b></div>
-            <p class="ps-help">Database file &middot; @FormatFileSize(_info.Bytes)</p>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Rounded.Download"
-                       OnClick="BackupAsync" Disabled="_busy">Download backup</MudButton>
-            <label class="ps-filebtn" style="width:100%;justify-content:center;margin-top:10px">
+            <div class="ps-card-head"><b>Backup</b><span class="ps-cell-sub">@LastBackupText</span></div>
+            <p class="ps-help">Your records live on this device. Save a backup copy somewhere safe (a folder, Drive or an SD card) so you can restore it after a reset or on a new phone.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.FolderOpen"
+                           OnClick="SaveToFolderAsync" Disabled="_busy">Save to device folder</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Share"
+                           OnClick="ShareAsync" Disabled="_busy">@(Platform.IsNative ? "Share backup" : "Download backup")</MudButton>
+            </div>
+            <p class="ps-help" style="margin:12px 0 0">Database file &middot; @FormatSize(_info.Bytes)</p>
+        </div>
+
+        <div class="ps-card">
+            <div class="ps-card-head"><b>Restore</b></div>
+            <p class="ps-help">Replace everything with a backup file. This cannot be undone.</p>
+            <label class="ps-filebtn">
                 <MudIcon Icon="@Icons.Material.Rounded.Restore" Size="Size.Small" />
                 Restore from a backup
                 <InputFile OnChange="OnRestore" accept=".db,.sqlite,.sqlite3" class="ps-hidden" />
             </label>
         </div>
 
+        <div class="ps-card">
+            <div class="ps-card-head"><b>Import from Excel</b></div>
+            <p class="ps-help">Bring in your existing spreadsheet (materials, sales and expenses). You see a preview first and duplicates are skipped.</p>
+            <MudButton Href="/import" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.CloudUpload">Open the import page</MudButton>
+        </div>
+    </div>
+
+    <div class="ps-s4 ps-stack">
         @if (!Platform.IsNative)
         {
             <div class="ps-card">
@@ -39,7 +51,7 @@
 
         <div class="ps-card ps-danger">
             <div class="ps-card-head"><b>Start fresh</b></div>
-            <p class="ps-help">Removes all sales, expenses, materials and costings. Your price list, lists and settings stay. Download a backup first.</p>
+            <p class="ps-help">Removes all sales, expenses, materials and costings. Your price list, lists and settings stay. Save a backup first.</p>
             <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" StartIcon="@Icons.Material.Rounded.DeleteForever"
                        OnClick="ClearAsync" Disabled="_busy">Clear business data</MudButton>
         </div>
@@ -49,22 +61,40 @@
 @code {
     private (string Path, long Bytes) _info;
     private List<string> _urls = new();
+    private DateTime? _last;
     private bool _busy;
 
-    protected override void OnInitialized()
+    private string LastBackupText => _last is null ? "Never backed up" : "Last backup " + _last.Value.ToLocalTime().ToString("MMM d, h:mm tt");
+
+    protected override async Task OnInitializedAsync()
     {
-        _info = DataSvc.GetInfo();
+        _info = BackupSvc.GetInfo();
         if (!Platform.IsNative) _urls = LanUrls();
+        _last = await BackupSvc.LastBackupAsync();
     }
 
-    private async Task BackupAsync()
+    private async Task SaveToFolderAsync()
     {
         _busy = true;
         try
         {
-            var bytes = await DataSvc.BackupAsync();
-            await Platform.SaveFileAsync($"printshop-backup-{DateTime.Now:yyyyMMdd-HHmm}.db", bytes, "application/octet-stream");
-            Snackbar.Add(Platform.IsNative ? "Choose where to save your backup (Drive, Files, WhatsApp...)" : "Backup downloaded - keep it somewhere safe", Severity.Success);
+            if (await BackupSvc.BackupToDeviceAsync(Platform))
+            {
+                Snackbar.Add("Backup saved", Severity.Success);
+                _last = await BackupSvc.LastBackupAsync();
+            }
+        }
+        catch (Exception ex) { Snackbar.Add("Backup failed: " + ex.Message, Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task ShareAsync()
+    {
+        _busy = true;
+        try
+        {
+            await BackupSvc.ShareBackupAsync(Platform);
+            _last = await BackupSvc.LastBackupAsync();
         }
         catch (Exception ex) { Snackbar.Add("Backup failed: " + ex.Message, Severity.Error); }
         finally { _busy = false; }
@@ -83,13 +113,13 @@
     private async Task OnRestore(InputFileChangeEventArgs e)
     {
         var file = e.File;
-        if (!await ConfirmAsync("Restore backup", $"Replace ALL current data with \"{file.Name}\"? This cannot be undone. Download a backup first if unsure.", "Restore")) return;
+        if (!await ConfirmAsync("Restore backup", $"Replace ALL current data with \"{file.Name}\"? This cannot be undone. Save a backup first if unsure.", "Restore")) return;
 
         _busy = true;
         try
         {
             await using var stream = file.OpenReadStream(maxAllowedSize: 200 * 1024 * 1024);
-            var error = await DataSvc.RestoreAsync(stream);
+            var error = await BackupSvc.RestoreAsync(stream);
             if (error is null) { Snackbar.Add("Backup restored", Severity.Success); Nav.NavigateTo("/", forceLoad: true); }
             else Snackbar.Add(error, Severity.Error);
         }
@@ -104,7 +134,7 @@
         _busy = true;
         try
         {
-            await DataSvc.ClearBusinessDataAsync();
+            await BackupSvc.ClearBusinessDataAsync();
             Snackbar.Add("All business data cleared", Severity.Success);
             Nav.NavigateTo("/", forceLoad: true);
         }
@@ -127,7 +157,5 @@
         catch (Exception) { return new List<string>(); }
     }
 
-    private static string FormatFileSize(long bytes) => bytes < 1024 * 1024
-    ? $"{bytes / 1024.0:0.#} KB"
-    : $"{bytes / 1048576.0:0.#} MB";
+    private static string FormatSize(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1048576.0:0.#} MB";
 }

@@ -5,178 +5,228 @@
 @inject AlertsService Alerts
 @inject UpdateService Updates
 @inject IPlatformService Platform
+@inject DataService BackupSvc
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject ISnackbar Snackbar
 
 <MudThemeProvider Theme="_theme" IsDarkMode="Prefs.Current.DarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
-<style>@ThemeCss</style>
+<style>@_themeCss</style>
 
-<div class="@ShellClass" style="--ps-radius:@(Prefs.Current.Radius)px" data-compact="@(Prefs.Current.Compact ? "true" : "false")">
+@if (IsWelcome)
+{
+    <main class="ps-welcome-host">@Body</main>
+}
+else
+{
+    <div class="@ShellClass" style="--ps-radius:@(Prefs.Current.Radius)px" data-compact="@(Prefs.Current.Compact ? "true" : "false")">
 
-    <aside class="ps-sb ps-noprint">
-        <a class="ps-sb-brand" href="/">
-            <AppIcon Boxed="true" Size="40" />
-            <span class="ps-sb-name"><b>@Prefs.Current.BusinessName</b><small>Print shop manager</small></span>
-        </a>
+        <aside class="ps-sb ps-noprint">
+            <a class="ps-sb-brand" href="/">
+                <AppIcon Boxed="true" Size="40" />
+                <span class="ps-sb-name"><b>@Prefs.Current.BusinessName</b><small>Print shop manager</small></span>
+            </a>
 
-        <nav class="ps-sb-nav" aria-label="Main">
-            @foreach (var navSection in Sections)
-            {
-                <span class="ps-sb-label">@navSection.Title</span>
-
-                @foreach (var item in navSection.Items)
+            <nav class="ps-sb-nav" aria-label="Main">
+                @foreach (var navSection in Sections)
                 {
-                    <NavLink class="ps-nl" href="@item.Href" Match="@item.Match" title="@item.Title">
-                        <span class="ps-nl-ico"><MudIcon Icon="@item.Icon" Size="Size.Small" /></span>
-                        <span class="ps-nl-text">@item.Title</span>
-                        @if (Badge(item) > 0)
-                        {
-                            <span class="ps-nl-badge">@Badge(item)</span>
-                        }
-                    </NavLink>
+                    <span class="ps-sb-label">@navSection.Title</span>
+                    @foreach (var item in navSection.Items)
+                    {
+                        <NavLink class="ps-nl" href="@item.Href" Match="@item.Match" title="@item.Title">
+                            <span class="ps-nl-ico"><MudIcon Icon="@item.Icon" Size="Size.Small" /></span>
+                            <span class="ps-nl-text">@item.Title</span>
+                            @if (Badge(item) > 0)
+                            {
+                                <span class="ps-nl-badge">@Badge(item)</span>
+                            }
+                        </NavLink>
+                    }
                 }
+            </nav>
+
+            <div class="ps-sb-today">
+                <span class="ps-sb-today-label">Today</span>
+                <b class="ps-sb-today-amt">@Prefs.Money(_alerts.TodaySales)</b>
+                <div class="ps-sb-prog"><i style="width:@(GoalPct)%"></i></div>
+                <span class="ps-sb-today-sub">@_alerts.TodayOrders order(s) &middot; goal @Prefs.Money(Prefs.Current.DailyGoal)</span>
+            </div>
+
+            <button type="button" class="ps-sb-collapse" @onclick="ToggleCollapse" title="Collapse sidebar">
+                <MudIcon Icon="@(_collapsed ? Icons.Material.Rounded.ChevronRight : Icons.Material.Rounded.ChevronLeft)" Size="Size.Small" />
+                <span class="ps-sb-collapse-text">Collapse</span>
+            </button>
+        </aside>
+
+        <div class="ps-main">
+
+            <header class="ps-hdr ps-noprint">
+                <a class="ps-hdr-brand" href="/"><AppIcon Boxed="true" Size="34" /></a>
+                <div class="ps-hdr-title">
+                    <b>@CurrentTitle</b>
+                    <span>@DateTime.Now.ToString("ddd, MMM d")</span>
+                </div>
+                <span class="ps-spacer"></span>
+
+                @* ---- quick add (desktop) ---- *@
+                <div class="ps-dd-wrap ps-hide-phone">
+                    <button type="button" class="ps-qa" @onclick="ToggleQuickMenu">
+                        <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" /><span>New</span>
+                    </button>
+                    <Dropdown @bind-Open="_qaOpen" Title="Quick add">
+                        <div class="ps-dd-head"><b>Quick add</b></div>
+                        @foreach (var q in Quick)
+                        {
+                            <a class="ps-dd-item" href="@q.Href" @onclick="CloseAll">
+                                <MudIcon Icon="@q.Icon" Size="Size.Small" /><span>@q.Title</span>
+                            </a>
+                        }
+                    </Dropdown>
+                </div>
+
+                @* ---- notifications ---- *@
+                <div class="ps-dd-wrap">
+                    <button type="button" class="ps-iconbtn" aria-label="Notifications" @onclick="ToggleBell">
+                        <MudIcon Icon="@Icons.Material.Rounded.Notifications" />
+                        @if (_notes.Count > 0)
+                        {
+                            <span class="ps-bell-dot">@(_notes.Count > 9 ? "9+" : _notes.Count.ToString())</span>
+                        }
+                    </button>
+                    <Dropdown @bind-Open="_bellOpen" Title="Notifications">
+                        <div class="ps-dd-head">
+                            <b>Notifications</b>
+                            <span class="ps-cell-sub">@(_notes.Count == 0 ? "All clear" : _notes.Count + " need attention")</span>
+                        </div>
+                        @if (_notes.Count == 0)
+                        {
+                            <div class="ps-dd-empty">
+                                <MudIcon Icon="@Icons.Material.Rounded.CheckCircle" Color="Color.Success" />
+                                <b>You're all caught up</b>
+                                <span class="ps-cell-sub">No unpaid orders, stock alerts or updates right now.</span>
+                            </div>
+                        }
+                        @foreach (var n in _notes)
+                        {
+                            <div class="ps-note ps-tone-@n.Tone">
+                                <span class="ps-note-ico"><MudIcon Icon="@n.Icon" Size="Size.Small" /></span>
+                                <div class="ps-note-body">
+                                    <b>@n.Title</b>
+                                    @if (!string.IsNullOrEmpty(n.Detail))
+                                    {
+                                        <span class="ps-cell-sub">@n.Detail</span>
+                                    }
+                                </div>
+                                @if (n.Href is not null)
+                                {
+                                    <a class="ps-note-act" href="@n.Href" @onclick="CloseAll">@n.Action</a>
+                                }
+                                else
+                                {
+                                    <button type="button" class="ps-note-act" @onclick="@(() => RunNoteAsync(n))">@n.Action</button>
+                                }
+                            </div>
+                        }
+                    </Dropdown>
+                </div>
+
+                <MudIconButton Icon="@(Prefs.Current.DarkMode ? Icons.Material.Rounded.LightMode : Icons.Material.Rounded.DarkMode)"
+                               OnClick="ToggleDark" aria-label="Toggle dark mode" Class="ps-hide-phone" />
+
+                @* ---- profile ---- *@
+                <div class="ps-dd-wrap">
+                    <button type="button" class="ps-avatar-btn" aria-label="Profile" @onclick="ToggleProfile"><Avatar Size="34" /></button>
+                    <Dropdown @bind-Open="_profOpen" Title="Profile">
+                        <div class="ps-prof-head">
+                            <Avatar Size="52" />
+                            <div class="ps-prof-who">
+                                <b>@(string.IsNullOrWhiteSpace(Prefs.Current.UserName) ? "Your profile" : Prefs.Current.UserName)</b>
+                                <span class="ps-cell-sub">@Prefs.Current.UserRole &middot; @Prefs.Current.BusinessName</span>
+                            </div>
+                        </div>
+                        <div class="ps-dd-sep"></div>
+                        <a class="ps-dd-item" href="/settings?tab=profile" @onclick="CloseAll"><MudIcon Icon="@Icons.Material.Rounded.Person" Size="Size.Small" /><span>Edit profile</span></a>
+                        <a class="ps-dd-item" href="/settings?tab=look" @onclick="CloseAll"><MudIcon Icon="@Icons.Material.Rounded.Palette" Size="Size.Small" /><span>Appearance &amp; font</span></a>
+                        <button type="button" class="ps-dd-item" @onclick="BackupNowAsync"><MudIcon Icon="@Icons.Material.Rounded.Backup" Size="Size.Small" /><span>Back up now</span></button>
+                        <button type="button" class="ps-dd-item" @onclick="ToggleDarkAndClose">
+                            <MudIcon Icon="@(Prefs.Current.DarkMode ? Icons.Material.Rounded.LightMode : Icons.Material.Rounded.DarkMode)" Size="Size.Small" />
+                            <span>Dark mode</span><span class="ps-dd-state">@(Prefs.Current.DarkMode ? "On" : "Off")</span>
+                        </button>
+                        <div class="ps-dd-sep"></div>
+                        <a class="ps-dd-item" href="/settings" @onclick="CloseAll"><MudIcon Icon="@Icons.Material.Rounded.Settings" Size="Size.Small" /><span>Settings</span></a>
+                        <a class="ps-dd-item" href="/settings?tab=about" @onclick="CloseAll"><MudIcon Icon="@Icons.Material.Rounded.SystemUpdate" Size="Size.Small" /><span>About &amp; updates</span></a>
+                    </Dropdown>
+                </div>
+            </header>
+
+            <main class="ps-content">
+                <ErrorBoundary @ref="_boundary">
+                    <ChildContent>@Body</ChildContent>
+                    <ErrorContent Context="ex">
+                        <div class="ps-empty">
+                            <MudIcon Icon="@Icons.Material.Rounded.ErrorOutline" Size="Size.Large" />
+                            <b>Something went wrong on this screen</b>
+                            <span class="ps-cell-sub">@ex.Message</span>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Recover">Try again</MudButton>
+                        </div>
+                    </ErrorContent>
+                </ErrorBoundary>
+            </main>
+        </div>
+
+        <nav class="ps-bnav ps-noprint" aria-label="Primary">
+            @foreach (var item in BottomItems)
+            {
+                <NavLink class="ps-bn" href="@item.Href" Match="@item.Match">
+                    <MudIcon Icon="@item.Icon" />
+                    <span>@item.Title</span>
+                    @if (Badge(item) > 0)
+                    {
+                        <i class="ps-bn-dot"></i>
+                    }
+                </NavLink>
             }
+            <button type="button" class="@(MoreActive is null ? "ps-bn" : "ps-bn active")" @onclick="OpenMore" aria-label="More">
+                <MudIcon Icon="@(MoreActive?.Icon ?? Icons.Material.Rounded.GridView)" />
+                <span>@(MoreActive?.Title ?? "More")</span>
+            </button>
         </nav>
 
-        <div class="ps-sb-today">
-            <span class="ps-sb-today-label">Today</span>
-            <b class="ps-sb-today-amt">@Prefs.Money(_alerts.TodaySales)</b>
-            <div class="ps-sb-prog"><i style="width:@(GoalPct)%"></i></div>
-            <span class="ps-sb-today-sub">@_alerts.TodayOrders order(s) &middot; goal @Prefs.Money(Prefs.Current.DailyGoal)</span>
-        </div>
-
-        <button type="button" class="ps-sb-collapse" @onclick="ToggleCollapse" title="Collapse sidebar">
-            <MudIcon Icon="@(_collapsed ? Icons.Material.Rounded.ChevronRight : Icons.Material.Rounded.ChevronLeft)" Size="Size.Small" />
-            <span class="ps-sb-collapse-text">Collapse</span>
-        </button>
-    </aside>
-
-    <div class="ps-main">
-
-        <header class="ps-hdr ps-noprint">
-            <a class="ps-hdr-brand" href="/"><AppIcon Boxed="true" Size="34" /></a>
-            <div class="ps-hdr-title">
-                <b>@CurrentTitle</b>
-                <span>@DateTime.Now.ToString("ddd, MMM d")</span>
-            </div>
-            <span class="ps-spacer"></span>
-
-            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" Class="ps-hide-phone">
-                <ActivatorContent>
-                    <span class="ps-qa"><MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" /><span>New</span></span>
-                </ActivatorContent>
-                <ChildContent>
-                    @foreach (var q in Quick)
-                    {
-                        <MudMenuItem Href="@q.Href" Icon="@q.Icon">@q.Title</MudMenuItem>
-                    }
-                </ChildContent>
-            </MudMenu>
-
-            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
-                <ActivatorContent>
-                    <span class="ps-iconbtn" aria-label="Alerts">
-                        <MudIcon Icon="@Icons.Material.Rounded.Notifications" />
-                        @if (BellCount > 0)
-                        {
-                            <span class="ps-bell-dot">@(BellCount > 9 ? "9+" : BellCount.ToString())</span>
-                        }
-                    </span>
-                </ActivatorContent>
-                <ChildContent>
-                    @if (BellCount == 0)
-                    {
-                        <MudMenuItem Disabled="true">All clear - nothing needs attention</MudMenuItem>
-                    }
-                    @if (_alerts.OutOfStock > 0)
-                    {
-                        <MudMenuItem Href="/inventory" Icon="@Icons.Material.Rounded.Block">@_alerts.OutOfStock material(s) out of stock</MudMenuItem>
-                    }
-                    @if (_alerts.LowStock > 0)
-                    {
-                        <MudMenuItem Href="/inventory" Icon="@Icons.Material.Rounded.Warning">@_alerts.LowStock material(s) running low</MudMenuItem>
-                    }
-                    @if (_alerts.UnpaidCount > 0)
-                    {
-                        <MudMenuItem Href="/sales" Icon="@Icons.Material.Rounded.Schedule">@_alerts.UnpaidCount unpaid order(s) &middot; @Prefs.Money(_alerts.UnpaidAmount)</MudMenuItem>
-                    }
-                    @if (Updates.Available is not null)
-                    {
-                        <MudMenuItem Href="/settings?tab=about" Icon="@Icons.Material.Rounded.SystemUpdate">Update @Updates.Available.Version available</MudMenuItem>
-                    }
-                </ChildContent>
-            </MudMenu>
-
-            <MudIconButton Icon="@(Prefs.Current.DarkMode ? Icons.Material.Rounded.LightMode : Icons.Material.Rounded.DarkMode)"
-                           OnClick="ToggleDark" aria-label="Toggle dark mode" />
-            <a class="ps-avatar ps-hide-phone" href="/settings" title="Settings">@Initial</a>
-        </header>
-
-        <main class="ps-content">
-            <ErrorBoundary @ref="_boundary">
-                <ChildContent>@Body</ChildContent>
-                <ErrorContent Context="ex">
-                    <div class="ps-empty">
-                        <MudIcon Icon="@Icons.Material.Rounded.ErrorOutline" Size="Size.Large" />
-                        <b>Something went wrong on this screen</b>
-                        <span class="ps-cell-sub">@ex.Message</span>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Recover">Try again</MudButton>
-                    </div>
-                </ErrorContent>
-            </ErrorBoundary>
-        </main>
-    </div>
-
-    @* ---------- phone: fixed bottom navigation ---------- *@
-    <nav class="ps-bnav ps-noprint" aria-label="Primary">
-        @foreach (var item in BottomItems)
+        @if (ShowFab)
         {
-            <NavLink class="ps-bn" href="@item.Href" Match="@item.Match">
-                <MudIcon Icon="@item.Icon" />
-                <span>@item.Title</span>
-                @if (Badge(item) > 0)
-                {
-                    <i class="ps-bn-dot"></i>
-                }
-            </NavLink>
+            <button type="button" class="ps-fab ps-noprint" @onclick="OpenQuick" aria-label="Quick add">
+                <MudIcon Icon="@Icons.Material.Rounded.Add" />
+            </button>
         }
-        <button type="button" class="@(MoreActive is null ? "ps-bn" : "ps-bn active")" @onclick="OpenMore" aria-label="More">
-            <MudIcon Icon="@(MoreActive?.Icon ?? Icons.Material.Rounded.GridView)" />
-            <span>@(MoreActive?.Title ?? "More")</span>
-        </button>
-    </nav>
 
-    <button type="button" class="ps-fab ps-noprint" @onclick="OpenQuick" aria-label="Quick add">
-        <MudIcon Icon="@Icons.Material.Rounded.Add" />
-    </button>
+        <Sheet @bind-Open="_moreOpen" Title="More">
+            <div class="ps-sheet-grid">
+                @foreach (var item in MoreItems)
+                {
+                    <a class="ps-tile" href="@item.Href" @onclick="CloseAll">
+                        <span class="ps-tile-ico"><MudIcon Icon="@item.Icon" /></span>
+                        <span>@item.Title</span>
+                    </a>
+                }
+            </div>
+        </Sheet>
 
-    <Sheet @bind-Open="_moreOpen" Title="More">
-        <div class="ps-sheet-grid">
-            @foreach (var item in MoreItems)
-            {
-                <a class="ps-tile" href="@item.Href" @onclick="CloseSheets">
-                    <span class="ps-tile-ico"><MudIcon Icon="@item.Icon" /></span>
-                    <span>@item.Title</span>
-                </a>
-            }
-        </div>
-    </Sheet>
-
-    <Sheet @bind-Open="_quickOpen" Title="Quick add">
-        <div class="ps-sheet-grid">
-            @foreach (var q in Quick)
-            {
-                <a class="ps-tile" href="@q.Href" @onclick="CloseSheets">
-                    <span class="ps-tile-ico"><MudIcon Icon="@q.Icon" /></span>
-                    <span>@q.Title</span>
-                </a>
-            }
-        </div>
-    </Sheet>
-</div>
+        <Sheet @bind-Open="_quickOpen" Title="Quick add">
+            <div class="ps-sheet-grid">
+                @foreach (var q in Quick)
+                {
+                    <a class="ps-tile" href="@q.Href" @onclick="CloseAll">
+                        <span class="ps-tile-ico"><MudIcon Icon="@q.Icon" /></span>
+                        <span>@q.Title</span>
+                    </a>
+                }
+            </div>
+        </Sheet>
+    </div>
+}
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -187,6 +237,7 @@
 @code {
     private sealed record NavItem(string Title, string Href, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix);
     private sealed record Section(string Title, NavItem[] Items);
+    private sealed record Note(string Icon, string Tone, string Title, string Detail, string Action, string? Href, Func<Task>? Click);
 
     private static readonly Section[] Sections =
     [
@@ -226,28 +277,24 @@
         new NavItem("New costing", "/costing/0", Icons.Material.Rounded.Calculate),
     ];
 
+    // the quick-add button is only shown on these pages
+    private static readonly string[] FabPaths = ["/", "/sales", "/expenses", "/inventory", "/prices", "/reports", "/costing"];
+
     private static IEnumerable<NavItem> AllItems => Sections.SelectMany(s => s.Items);
     private static NavItem[] MoreItems =>
         AllItems.Where(i => i.Href is not ("/" or "/sales" or "/expenses" or "/inventory")).ToArray();
 
     private MudTheme _theme = new();
+    private MarkupString _themeCss;
     private AlertSummary _alerts = new(0, 0, 0, 0, 0, 0);
+    private List<Note> _notes = new();
     private ErrorBoundary? _boundary;
-    private bool _collapsed, _moreOpen, _quickOpen;
+    private bool _collapsed, _moreOpen, _quickOpen, _qaOpen, _bellOpen, _profOpen;
 
     private string ShellClass => _collapsed ? "ps-shell is-collapsed" : "ps-shell";
-    private string Initial => string.IsNullOrWhiteSpace(Prefs.Current.BusinessName) ? "P" : Prefs.Current.BusinessName.Trim()[..1].ToUpperInvariant();
-    private int BellCount => _alerts.Total + (Updates.Available is null ? 0 : 1);
-
-    private MarkupString ThemeCss
-    {
-        get
-        {
-            var p = Prefs.Current;
-            var scale = (Math.Clamp(p.FontScale, 85, 140) / 100.0).ToString("0.###", CultureInfo.InvariantCulture);
-            return new MarkupString(":root{--ps-font:" + Fonts.Get(p.FontKey).Stack + ";--ps-scale:" + scale + "}");
-        }
-    }
+    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+    private bool IsWelcome => CurrentPath.StartsWith("/welcome", StringComparison.OrdinalIgnoreCase);
+    private bool ShowFab => FabPaths.Contains(CurrentPath, StringComparer.OrdinalIgnoreCase);
 
     private int GoalPct
     {
@@ -264,8 +311,6 @@
         "/sales" => _alerts.UnpaidCount,
         _ => 0
     };
-
-    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
 
     private NavItem? ItemFor(IEnumerable<NavItem> items)
     {
@@ -284,6 +329,13 @@
         _theme = BuildTheme();
         Prefs.Changed += OnPrefsChanged;
         Nav.LocationChanged += OnLocationChanged;
+
+        if (!IsWelcome && await Prefs.NeedsSetupAsync())
+        {
+            Nav.NavigateTo("/welcome", replace: true);
+            return;
+        }
+
         await RefreshAlertsAsync();
         if (Platform.IsNative) _ = CheckUpdateQuietlyAsync();
     }
@@ -296,8 +348,12 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
-        _moreOpen = false;
-        _quickOpen = false;
+        CloseAll();
+        if (!IsWelcome && await Prefs.NeedsSetupAsync())
+        {
+            Nav.NavigateTo("/welcome", replace: true);
+            return;
+        }
         _boundary?.Recover();
         await RefreshAlertsAsync();
         try { await JS.InvokeVoidAsync("psScrollTop"); } catch (Exception) { }
@@ -305,8 +361,12 @@
 
     private async Task RefreshAlertsAsync()
     {
-        try { _alerts = await Alerts.GetAsync(); }
-        catch (Exception) { /* the bell is optional; never break a page because of it */ }
+        if (!IsWelcome)
+        {
+            try { _alerts = await Alerts.GetAsync(force: true); }
+            catch (Exception) { /* the bell is optional; never break a page because of it */ }
+            RebuildNotes();
+        }
         StateHasChanged();
     }
 
@@ -314,19 +374,89 @@
     {
         try { await Updates.CheckAsync(); }
         catch (Exception) { /* offline or no release yet */ }
+        RebuildNotes();
         await InvokeAsync(StateHasChanged);
+    }
+
+    private void RebuildNotes()
+    {
+        var list = new List<Note>();
+        var a = _alerts;
+
+        if (a.OutOfStock > 0)
+            list.Add(new Note(Icons.Material.Rounded.Block, "error", a.OutOfStock + " material(s) out of stock", Names(a.OutNames), "Restock", "/inventory", null));
+        if (a.LowStock > 0)
+            list.Add(new Note(Icons.Material.Rounded.Warning, "warning", a.LowStock + " material(s) running low", Names(a.LowNames), "Review", "/inventory", null));
+        if (a.UnpaidCount > 0)
+        {
+            var detail = Prefs.Money(a.UnpaidAmount) + " to collect";
+            if (a.OldestUnpaid is { } d) detail += " \u00B7 oldest from " + d.ToString("MMM d", CultureInfo.InvariantCulture);
+            list.Add(new Note(Icons.Material.Rounded.Schedule, "warning", a.UnpaidCount + " unpaid order(s)", detail, "Collect", "/sales", null));
+        }
+        if (a.BackupDue)
+        {
+            var detail = a.LastBackupUtc is null
+                ? "You have never backed up."
+                : "Last backup " + (int)(DateTime.UtcNow - a.LastBackupUtc.Value).TotalDays + " days ago.";
+            list.Add(new Note(Icons.Material.Rounded.Backup, "info", "Back up your data", detail, "Back up now", null, BackupNowAsync));
+        }
+        if (Updates.Available is { } u)
+            list.Add(new Note(Icons.Material.Rounded.SystemUpdate, "primary", "Version " + u.Version + " is available", FirstLine(u.Notes), "Update", "/settings?tab=about", null));
+
+        _notes = list;
+    }
+
+    private static string Names(IReadOnlyList<string> names) =>
+        names.Count == 0 ? "" : string.Join(", ", names.Take(3)) + (names.Count > 3 ? " +" + (names.Count - 3) + " more" : "");
+
+    private static string FirstLine(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "Open About to download and install it.";
+        var line = s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+        return line.Length > 90 ? line[..90] + "..." : line;
+    }
+
+    private async Task RunNoteAsync(Note n)
+    {
+        CloseAll();
+        if (n.Click is not null) await n.Click();
+    }
+
+    private async Task BackupNowAsync()
+    {
+        CloseAll();
+        try
+        {
+            if (await BackupSvc.BackupToDeviceAsync(Platform))
+            {
+                Snackbar.Add("Backup saved", Severity.Success);
+                await RefreshAlertsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Backup failed: " + ex.Message, Severity.Error);
+        }
     }
 
     private void ToggleCollapse() => _collapsed = !_collapsed;
     private Task ToggleDark() => Prefs.UpdateAsync(p => p.DarkMode = !p.DarkMode);
+    private async Task ToggleDarkAndClose() { CloseAll(); await ToggleDark(); }
     private void Recover() => _boundary?.Recover();
-    private void OpenMore() { _quickOpen = false; _moreOpen = true; }
-    private void OpenQuick() { _moreOpen = false; _quickOpen = true; }
-    private void CloseSheets() { _moreOpen = false; _quickOpen = false; }
+
+    private void ToggleQuickMenu() { var open = !_qaOpen; CloseAll(); _qaOpen = open; }
+    private void ToggleBell() { var open = !_bellOpen; CloseAll(); _bellOpen = open; }
+    private void ToggleProfile() { var open = !_profOpen; CloseAll(); _profOpen = open; }
+    private void OpenMore() { CloseAll(); _moreOpen = true; }
+    private void OpenQuick() { CloseAll(); _quickOpen = true; }
+    private void CloseAll() { _moreOpen = _quickOpen = _qaOpen = _bellOpen = _profOpen = false; }
 
     private MudTheme BuildTheme()
     {
         var p = Prefs.Current;
+        var scale = (Math.Clamp(p.FontScale, 85, 140) / 100.0).ToString("0.###", CultureInfo.InvariantCulture);
+        _themeCss = new MarkupString(":root{--ps-font:" + Fonts.Get(p.FontKey).Stack + ";--ps-scale:" + scale + "}");
+
         return new MudTheme
         {
             PaletteLight = new PaletteLight

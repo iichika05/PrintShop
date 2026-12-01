@@ -40,10 +40,15 @@
                                      Min="0" Immediate="true" HelperText="Drives the Today ring and sidebar progress" />
                 </MudItem>
             </MudGrid>
-            <div class="ps-form-actions">
+            <div class="ps-form-actions" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <MudButton Href="/welcome?redo=1" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.AutoAwesome">Run welcome setup again</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Save" OnClick="SaveGeneralAsync">Save changes</MudButton>
             </div>
         </div>
+        break;
+
+    case "profile":
+        <SettingsProfile />
         break;
 
     case "look":
@@ -51,7 +56,7 @@
             <div class="ps-card ps-s8">
                 <div class="ps-card-head"><b>Accent colour</b><span class="ps-cell-sub">Applies instantly everywhere</span></div>
                 <div class="ps-swatches">
-                    @foreach (var a in Accents)
+                    @foreach (var a in Accents.All)
                     {
                         <button type="button" class="@SwatchClass(a)" style="background:@a.Primary" title="@a.Name" @onclick="@(() => SetAccent(a))"></button>
                     }
@@ -120,28 +125,17 @@
 
 @code {
     private sealed record Tab(string Key, string Title, string Icon);
-    private sealed record Accent(string Name, string Primary, string Secondary);
 
     [Parameter, SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
 
     private static readonly Tab[] Tabs =
     [
         new Tab("general", "General", Icons.Material.Rounded.Tune),
+        new Tab("profile", "Profile", Icons.Material.Rounded.Person),
         new Tab("look", "Appearance", Icons.Material.Rounded.Palette),
         new Tab("lists", "Lists", Icons.Material.Rounded.ListAlt),
         new Tab("data", "Data", Icons.Material.Rounded.Storage),
         new Tab("about", "About", Icons.Material.Rounded.SystemUpdate),
-    ];
-
-    private static readonly Accent[] Accents =
-    [
-        new Accent("Teal", "#0F766E", "#F59E0B"),
-        new Accent("Indigo", "#4F46E5", "#06B6D4"),
-        new Accent("Rose", "#E11D48", "#F59E0B"),
-        new Accent("Emerald", "#059669", "#6366F1"),
-        new Accent("Violet", "#7C3AED", "#F97316"),
-        new Accent("Sky", "#0284C7", "#F43F5E"),
-        new Accent("Slate", "#334155", "#0EA5E9"),
     ];
 
     private static readonly string[] Currencies = ["\u20B1", "$", "\u20AC", "\u00A3", "\u00A5", "RM", "Rp"];
@@ -194,13 +188,12 @@
     private static string FontName(string? key) => Fonts.Get(key).Name;
     private Task SetFont(string? key) => Prefs.UpdateAsync(p => p.FontKey = Fonts.Get(key).Key);
 
-    private string SwatchClass(Accent a) =>
+    private string SwatchClass(Accents.Option a) =>
         string.Equals(a.Primary, Prefs.Current.Primary, StringComparison.OrdinalIgnoreCase) ? "ps-swatch ps-swatch-lg is-on" : "ps-swatch ps-swatch-lg";
 
-    private Task SetAccent(Accent a) => Prefs.UpdateAsync(p => { p.Primary = a.Primary; p.Secondary = a.Secondary; });
+    private Task SetAccent(Accents.Option a) => Prefs.UpdateAsync(p => { p.Primary = a.Primary; p.Secondary = a.Secondary; });
 
-    private static bool IsHex(string? v) =>
-        v is { Length: 7 } && v[0] == '#' && v.Skip(1).All(Uri.IsHexDigit);
+    private static bool IsHex(string? v) => v is { Length: 7 } && v[0] == '#' && v.Skip(1).All(Uri.IsHexDigit);
 
     private Task OnPrimary(string? v)
     {

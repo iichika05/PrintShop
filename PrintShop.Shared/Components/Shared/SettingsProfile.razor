@@ -1,0 +1,134 @@
+@inject SettingsService Prefs
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<div class="ps-dash" style="margin-top:0">
+    <div class="ps-card ps-s8">
+        <div class="ps-card-head"><b>Your profile</b><span class="ps-cell-sub">Shown on the dashboard and in the menu</span></div>
+
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="_name" Label="Your name" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="30" Immediate="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="_role" Label="Role (e.g. Owner, Cashier)" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="24" />
+            </MudItem>
+        </MudGrid>
+        <div class="ps-form-actions">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Save" OnClick="SaveAsync">Save profile</MudButton>
+        </div>
+
+        <div class="ps-card-head" style="margin-top:12px"><b>Profile picture</b></div>
+        <div class="ps-seg-group">
+            <button type="button" class="@Seg("initials")" @onclick="@(() => SetKindAsync("initials"))">Initials</button>
+            <button type="button" class="@Seg("icon")" @onclick="@(() => SetKindAsync("icon"))">Icon</button>
+            <button type="button" class="@Seg("photo")" @onclick="@(() => SetKindAsync("photo"))">Photo</button>
+        </div>
+
+        @if (_ui != "photo")
+        {
+            <div class="ps-cell-sub" style="margin-top:12px">Colour</div>
+            <div class="ps-swatches">
+                @foreach (var c in AvatarSet.Colors)
+                {
+                    <button type="button" class="@(string.Equals(Prefs.Current.AvatarColor, c, StringComparison.OrdinalIgnoreCase) ? "ps-swatch ps-swatch-lg is-on" : "ps-swatch ps-swatch-lg")"
+                            style="background:@c" aria-label="Colour" @onclick="@(() => SetColorAsync(c))"></button>
+                }
+            </div>
+        }
+
+        @if (_ui == "icon")
+        {
+            <div class="ps-cell-sub" style="margin-top:12px">Icon</div>
+            <div class="ps-iconpick">
+                @foreach (var i in AvatarSet.All)
+                {
+                    <button type="button" class="@(Prefs.Current.AvatarIcon == i.Key && Prefs.Current.AvatarKind == "icon" ? "is-on" : "")"
+                            aria-label="@i.Key" @onclick="@(() => SetIconAsync(i.Key))">
+                        <MudIcon Icon="@i.Path" />
+                    </button>
+                }
+            </div>
+        }
+
+        @if (_ui == "photo")
+        {
+            <p class="ps-help" style="margin-top:12px">Pick a picture from your device. It is cropped to a square and stored only on this device.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                <label class="ps-filebtn">
+                    <MudIcon Icon="@Icons.Material.Rounded.PhotoCamera" Size="Size.Small" />
+                    Choose photo
+                    <InputFile OnChange="OnPhoto" accept="image/*" class="ps-hidden" />
+                </label>
+                @if (!string.IsNullOrEmpty(Prefs.Current.AvatarPhoto))
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="RemovePhotoAsync">Remove photo</MudButton>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="ps-s4 ps-stack">
+        <div class="ps-card" style="display:grid;place-items:center;gap:10px;padding:24px">
+            <Avatar Size="96" />
+            <b>@(string.IsNullOrWhiteSpace(_name) ? "Your name" : _name)</b>
+            <span class="ps-cell-sub">@(string.IsNullOrWhiteSpace(_role) ? "Owner" : _role) &middot; @Prefs.Current.BusinessName</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _name = "", _role = "", _ui = "initials";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        _name = Prefs.Current.UserName;
+        _role = Prefs.Current.UserRole;
+        _ui = Prefs.Current.AvatarKind;
+    }
+
+    private string Seg(string kind) => _ui == kind ? "ps-seg is-on" : "ps-seg";
+
+    private async Task SaveAsync()
+    {
+        await Prefs.UpdateAsync(p =>
+        {
+            p.UserName = (_name ?? "").Trim();
+            p.UserRole = string.IsNullOrWhiteSpace(_role) ? "Owner" : _role.Trim();
+        });
+        Snackbar.Add("Profile saved", Severity.Success);
+    }
+
+    private async Task SetKindAsync(string kind)
+    {
+        _ui = kind;
+        if (kind == "photo" && string.IsNullOrEmpty(Prefs.Current.AvatarPhoto)) return;   // wait for an upload
+        await Prefs.UpdateAsync(p => p.AvatarKind = kind);
+    }
+
+    private Task SetColorAsync(string color) => Prefs.UpdateAsync(p => p.AvatarColor = color);
+    private Task SetIconAsync(string key) => Prefs.UpdateAsync(p => { p.AvatarIcon = key; p.AvatarKind = "icon"; });
+
+    private async Task RemovePhotoAsync()
+    {
+        _ui = "initials";
+        await Prefs.UpdateAsync(p => { p.AvatarPhoto = null; p.AvatarKind = "initials"; });
+    }
+
+    private async Task OnPhoto(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 12 * 1024 * 1024);
+            using var reference = new DotNetStreamReference(stream);
+            var url = await JS.InvokeAsync<string>("psImageToDataUrl", reference, 192);
+            await Prefs.UpdateAsync(p => { p.AvatarPhoto = url; p.AvatarKind = "photo"; });
+            _ui = "photo";
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Couldn't use that picture: " + ex.Message, Severity.Error);
+        }
+    }
+}

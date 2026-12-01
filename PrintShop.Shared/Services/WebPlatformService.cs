@@ -15,6 +15,13 @@ public sealed class WebPlatformService(IJSRuntime js) : IPlatformService
         await js.InvokeVoidAsync("psDownloadStream", fileName, reference);
     }
 
+    public async Task<bool> SaveToDeviceAsync(string fileName, byte[] data, string mimeType)
+    {
+        using var stream = new MemoryStream(data);
+        using var reference = new DotNetStreamReference(stream);
+        return await js.InvokeAsync<bool>("psSaveAs", fileName, reference);
+    }
+
     public async Task PrintAsync() => await js.InvokeVoidAsync("psPrint");
 
     public Task<bool> InstallApkAsync(string apkPath) => Task.FromResult(false);

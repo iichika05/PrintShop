@@ -9,31 +9,24 @@
 <DashboardHero />
 <OnboardingCard />
 <BackupReminder />
-<div class="ps-toolbar" style="margin-top:16px">
-    <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="Compute"
-                  AvailableYears="_years" />
-    <span class="ps-cell-sub">Showing @PeriodText</span>
+
+<div class="ps-toolbar ps-dash-toolbar">
+    <PeriodPicker @bind-Year="_year" @bind-Year:after="LoadAsync" @bind-Month="_month" @bind-Month:after="Compute" AvailableYears="_years" />
 </div>
 
 @if (_loading)
 {
-    <PageSkeleton Cards="6" Rows="4" />
-}f
+    <PageSkeleton Cards="4" Rows="3" />
+}
 else
 {
-    <div class="ps-stats">
-        <StatCard Title="Sales" Value="@Prefs.Money(_salesTotal)" Hint="@OrdersHint"
-              Icon="@Icons.Material.Rounded.Payments" Tone="primary" Href="/sales" Spark="_mSales" />
-        <StatCard Title="Expenses" Value="@Prefs.Money(_expTotal)" Hint="@ExpHint"
-              Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" Href="/expenses" Spark="_mExp" />
-        <StatCard Title="@ProfitTitle" Value="@Prefs.Money(_profit)" Hint="@MarginHint"
-                  Icon="@Icons.Material.Rounded.TrendingUp" Tone="@ProfitTone" Href="/reports" />
-        <StatCard Title="Average order" Value="@Prefs.Money(_avg)"
-                  Icon="@Icons.Material.Rounded.ShoppingCart" Tone="info" Href="/sales" />
-        <StatCard Title="Unpaid (all time)" Value="@Prefs.Money(_unpaidTotal)" Hint="@UnpaidHint"
-                  Icon="@Icons.Material.Rounded.Schedule" Tone="@(_unpaid.Count > 0 ? "warning" : "success")" Href="/sales" />
-        <StatCard Title="Low / out of stock" Value="@_lowItems.Count.ToString()"
-                  Icon="@Icons.Material.Rounded.Inventory2" Tone="@(_lowItems.Count > 0 ? "error" : "success")" Href="/inventory" />
+    <div class="ps-stats ps-kpis">
+        <StatCard Title="Sales" Value="@Prefs.Money(_salesTotal)" Hint="@OrdersHint" Icon="@Icons.Material.Rounded.Payments" Tone="primary" Href="/sales" Spark="_mSales" />
+        <StatCard Title="Expenses" Value="@Prefs.Money(_expTotal)" Icon="@Icons.Material.Rounded.ReceiptLong" Tone="warning" Href="/expenses" Spark="_mExp" />
+        <StatCard Title="@ProfitTitle" Value="@Prefs.Money(_profit)" Hint="@MarginHint" Icon="@Icons.Material.Rounded.TrendingUp" Tone="@ProfitTone" Href="/reports" />
+        <StatCard Title="Unpaid" Value="@Prefs.Money(_unpaidTotal)" Hint="@UnpaidHint" Icon="@Icons.Material.Rounded.Schedule" Tone="@(_unpaid.Count > 0 ? "warning" : "success")" Href="/sales" />
+        <StatCard Title="Average order" Value="@Prefs.Money(_avg)" Icon="@Icons.Material.Rounded.ShoppingCart" Tone="info" Href="/sales" />
+        <StatCard Title="Stock alerts" Value="@_lowItems.Count.ToString()" Icon="@Icons.Material.Rounded.Inventory2" Tone="@(_lowItems.Count > 0 ? "error" : "success")" Href="/inventory" />
     </div>
 
     <div class="ps-dash">
@@ -48,12 +41,12 @@ else
             {
                 <div class="ps-empty-inline">Everything is paid. Nice!</div>
             }
-            @foreach (var s in _unpaid.Take(6))
+            @foreach (var s in _unpaid.Take(4))
             {
                 <div class="ps-mini">
                     <div class="ps-cell-main">
                         <b>@s.CustomerName</b>
-                        <span class="ps-cell-sub">@s.OrderName · @D(s.Date)</span>
+                        <span class="ps-cell-sub">@s.OrderName &middot; @D(s.Date)</span>
                     </div>
                     <div class="ps-mini-right">
                         <span class="ps-money">@Prefs.Money(s.Total)</span>
@@ -64,17 +57,13 @@ else
             }
         </div>
 
-        <BreakdownCard Class="ps-s4" Title="Top services" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_topServices" />
-        <BreakdownCard Class="ps-s4" Title="Top customers" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_topCustomers" />
-        <BreakdownCard Class="ps-s4" Title="Spending by category" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_expByCat" />
-
         <div class="ps-card ps-s4">
             <div class="ps-card-head"><b>Stock alerts</b><a class="ps-cell-sub" href="/inventory">Inventory</a></div>
             @if (_lowItems.Count == 0)
             {
                 <div class="ps-empty-inline">All materials are well stocked.</div>
             }
-            @foreach (var m in _lowItems.Take(7))
+            @foreach (var m in _lowItems.Take(4))
             {
                 var level = m.GetLevel(Prefs.Current.LowStockThreshold);
                 <div class="ps-mini">
@@ -91,14 +80,14 @@ else
             <div class="ps-card-head"><b>Recent sales</b><a class="ps-cell-sub" href="/sales">View all</a></div>
             @if (_recent.Count == 0)
             {
-                <div class="ps-empty-inline">No sales yet. Tap “New sale” to record your first one.</div>
+                <div class="ps-empty-inline">No sales yet. Tap the + button to record your first one.</div>
             }
-            @foreach (var s in _recent)
+            @foreach (var s in _recent.Take(5))
             {
                 <div class="ps-mini">
                     <div class="ps-cell-main">
                         <b>@s.CustomerName</b>
-                        <span class="ps-cell-sub">@s.OrderName · @D(s.Date)</span>
+                        <span class="ps-cell-sub">@s.OrderName &middot; @D(s.Date)</span>
                     </div>
                     <div class="ps-mini-right">
                         <span class="ps-money">@Prefs.Money(s.Total)</span>
@@ -108,6 +97,17 @@ else
             }
         </div>
     </div>
+
+    <button type="button" class="ps-more-toggle ps-phone-only" @onclick="ToggleInsights">
+        <MudIcon Icon="@(_insights ? Icons.Material.Rounded.ExpandLess : Icons.Material.Rounded.ExpandMore)" Size="Size.Small" />
+        @(_insights ? "Hide insights" : "Show more insights")
+    </button>
+
+    <div class="@(_insights ? "ps-dash ps-insights is-open" : "ps-dash ps-insights")">
+        <BreakdownCard Class="ps-s4" Title="Top services" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_topServices" />
+        <BreakdownCard Class="ps-s4" Title="Top customers" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_topCustomers" />
+        <BreakdownCard Class="ps-s4" Title="Spending by category" Hint="@PeriodText" Currency="@Prefs.Current.Currency" Items="_expByCat" />
+    </div>
 }
 
 @code {
@@ -116,26 +116,27 @@ else
     private List<Material> _lowItems = new();
     private List<int> _years = new();
     private int _year = DateTime.Today.Year, _month, _orders;
-    private bool _loading = true;
+    private bool _loading = true, _insights;
     private decimal _salesTotal, _expTotal, _profit, _avg, _margin, _unpaidTotal;
     private decimal[] _mSales = new decimal[12], _mExp = new decimal[12];
     private List<(string Label, decimal Value)> _topServices = new(), _topCustomers = new(), _expByCat = new();
 
     private string PeriodText => _month == 0
-        ? $"Year {_year}"
-        : $"{CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_month)} {_year}";
-    private string OrdersHint => $"{_orders} orders";
-    private string ExpHint => $"{_expenses.Count(e => _month == 0 || e.Date.Month == _month)} purchases";
+        ? "Year " + _year
+        : CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_month) + " " + _year;
+    private string OrdersHint => _orders + " orders";
     private string ProfitTitle => _profit >= 0 ? "Profit" : "Loss";
     private string ProfitTone => _profit >= 0 ? "success" : "error";
     private string MarginHint => _salesTotal > 0 ? _margin.ToString("0.#", CultureInfo.InvariantCulture) + "% margin" : "No sales yet";
-    private string UnpaidHint => $"{_unpaid.Count} orders";
+    private string UnpaidHint => _unpaid.Count + " orders";
 
     protected override async Task OnInitializedAsync()
     {
         await Prefs.EnsureLoadedAsync();
         await LoadAsync();
     }
+
+    private void ToggleInsights() => _insights = !_insights;
 
     private async Task LoadAsync()
     {
@@ -191,7 +192,7 @@ else
 
         entity.Status = PaymentStatus.Paid;
         await db.SaveChangesAsync();
-        Snackbar.Add($"{entity.CustomerName} marked as paid", Severity.Success);
+        Snackbar.Add(entity.CustomerName + " marked as paid", Severity.Success);
         await LoadAsync();
     }
 

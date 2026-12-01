@@ -1,0 +1,18 @@
+@if (Open)
+{
+    <div class="ps-dd-backdrop" @onclick="Close"></div>
+    <div class="@PanelClass" role="menu" aria-label="@Title">
+        @ChildContent
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public bool AlignLeft { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string PanelClass => AlignLeft ? "ps-dd left" : "ps-dd";
+    private Task Close() => OpenChanged.InvokeAsync(false);
+}

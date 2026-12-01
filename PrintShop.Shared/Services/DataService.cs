@@ -1,4 +1,5 @@
-﻿using Microsoft.Data.Sqlite;
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using PrintShop.Data;
 using PrintShop.Data.Entities;
@@ -14,8 +15,10 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
     public (string Path, long Bytes) GetInfo() =>
         (info.FilePath, File.Exists(info.FilePath) ? new FileInfo(info.FilePath).Length : 0);
 
-    /// <summary>Consistent snapshot of the live database as bytes.</summary>
-    public async Task<byte[]> BackupAsync()
+    private static string BackupFileName() => $"printshop-backup-{DateTime.Now:yyyyMMdd-HHmm}.db";
+
+    /// <summary>A consistent snapshot of the live database (does not record a backup date).</summary>
+    public async Task<byte[]> CreateBackupBytesAsync()
     {
         var temp = Path.Combine(Path.GetTempPath(), $"printshop-{Guid.NewGuid():N}.db");
         try
@@ -27,19 +30,41 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
                 await dst.OpenAsync();
                 src.BackupDatabase(dst);
             }
-
-            var bytes = await File.ReadAllBytesAsync(temp);
-            await MarkBackupAsync();
-            return bytes;
+            return await File.ReadAllBytesAsync(temp);
         }
         finally { TryDelete(temp); }
+    }
+
+    /// <summary>Snapshot + records the backup date (kept for older callers).</summary>
+    public async Task<byte[]> BackupAsync()
+    {
+        var bytes = await CreateBackupBytesAsync();
+        await MarkBackupAsync();
+        return bytes;
+    }
+
+    /// <summary>Lets the user pick a folder / file location. Returns false if they cancelled.</summary>
+    public async Task<bool> BackupToDeviceAsync(IPlatformService platform)
+    {
+        var bytes = await CreateBackupBytesAsync();
+        var ok = await platform.SaveToDeviceAsync(BackupFileName(), bytes, "application/octet-stream");
+        if (ok) await MarkBackupAsync();
+        return ok;
+    }
+
+    /// <summary>Opens the share sheet (Android) or downloads the file (browser).</summary>
+    public async Task ShareBackupAsync(IPlatformService platform)
+    {
+        var bytes = await CreateBackupBytesAsync();
+        await platform.SaveFileAsync(BackupFileName(), bytes, "application/octet-stream");
+        await MarkBackupAsync();
     }
 
     public async Task<DateTime?> LastBackupAsync()
     {
         await using var db = await factory.CreateDbContextAsync();
         var row = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(a => a.Key == LastBackupKey);
-        return row is not null && DateTime.TryParse(row.Value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+        return row is not null && DateTime.TryParse(row.Value, null, DateTimeStyles.RoundtripKind, out var d) ? d : null;
     }
 
     private async Task MarkBackupAsync()
@@ -79,8 +104,7 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
             }
 
             await using var db = await factory.CreateDbContextAsync();
-            await db.Database.MigrateAsync();   // bring older backups up to the current schema
-            AppDbContext.NotifySaved();
+            await db.Database.MigrateAsync();
             return null;
         }
         catch (Exception ex)
@@ -106,7 +130,6 @@ public class DataService(IDbContextFactory<AppDbContext> factory, DbInfo info)
             db.AppSettings.Add(new AppSetting { Key = "demo-off", Value = "1" });
             await db.SaveChangesAsync();
         }
-        AppDbContext.NotifySaved();
     }
 
     private static void TryDelete(string path)

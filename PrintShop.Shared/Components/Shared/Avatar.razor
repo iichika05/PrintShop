@@ -1,0 +1,53 @@
+@implements IDisposable
+@inject SettingsService Prefs
+
+<span class="ps-avatar-c" style="@BoxStyle" aria-hidden="true">
+    @if (Prefs.Current.AvatarKind == "photo" && !string.IsNullOrEmpty(Prefs.Current.AvatarPhoto))
+    {
+        <img src="@Prefs.Current.AvatarPhoto" alt="" />
+    }
+    else if (Prefs.Current.AvatarKind == "icon")
+    {
+        <MudIcon Icon="@AvatarSet.PathFor(Prefs.Current.AvatarIcon)" Style="@IconStyle" />
+    }
+    else
+    {
+        @Initials
+    }
+</span>
+
+@code {
+    [Parameter] public int Size { get; set; } = 36;
+
+    protected override void OnInitialized() => Prefs.Changed += OnChanged;
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Prefs.Changed -= OnChanged;
+
+    private string BoxStyle
+    {
+        get
+        {
+            var color = Prefs.Current.AvatarColor;
+            var bg = string.IsNullOrWhiteSpace(color)
+                ? "linear-gradient(135deg,var(--mud-palette-secondary),var(--mud-palette-primary))"
+                : color;
+            return "width:" + Size + "px;height:" + Size + "px;font-size:" + (Size * 40 / 100) + "px;background:" + bg;
+        }
+    }
+
+    private string IconStyle => "width:" + (Size * 56 / 100) + "px;height:" + (Size * 56 / 100) + "px";
+
+    private string Initials
+    {
+        get
+        {
+            var name = Prefs.Current.UserName;
+            if (string.IsNullOrWhiteSpace(name)) name = Prefs.Current.BusinessName;
+            var parts = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 0) return "P";
+            return parts.Length == 1
+                ? parts[0][..1].ToUpperInvariant()
+                : (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+        }
+    }
+}

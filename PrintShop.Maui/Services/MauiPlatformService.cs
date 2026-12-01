@@ -8,7 +8,7 @@ public sealed class MauiPlatformService : IPlatformService
     public string AppVersion => AppInfo.Current.VersionString;
     public string CacheDirectory => FileSystem.CacheDirectory;
 
-    /// <summary>Opens the Android share sheet so you can save to Files/Drive or send via WhatsApp/email.</summary>
+    /// <summary>Opens the Android share sheet (Drive, WhatsApp, email...).</summary>
     public async Task SaveFileAsync(string fileName, byte[] data, string mimeType)
     {
         var path = Path.Combine(FileSystem.CacheDirectory, fileName);
@@ -20,6 +20,10 @@ public sealed class MauiPlatformService : IPlatformService
             File = new ShareFile(path, mimeType)
         }));
     }
+
+    /// <summary>Opens Android's "Save as" screen so the user picks the folder.</summary>
+    public Task<bool> SaveToDeviceAsync(string fileName, byte[] data, string mimeType) =>
+        AndroidFileSaver.SaveAsync(fileName, data, mimeType);
 
     public Task PrintAsync() => Task.CompletedTask;
 

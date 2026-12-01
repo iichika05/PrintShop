@@ -1,0 +1,241 @@
+@page "/welcome"
+@inject SettingsService Prefs
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Welcome</PageTitle>
+
+<div class="ps-wz">
+    <div class="ps-wz-top">
+        <AppIcon Boxed="true" Size="36" />
+        <b>PrintShop</b>
+        <span class="ps-spacer"></span>
+        <button type="button" class="ps-wz-skip" @onclick="SkipAsync">Skip</button>
+    </div>
+
+    @if (_step > 0)
+    {
+        <div class="ps-wz-progress"><i style="width:@(Math.Min(_step, 4) * 25)%"></i></div>
+    }
+
+    <div class="ps-wz-card" @key="_step">
+        @switch (_step)
+        {
+            case 0:
+                <div class="ps-wz-hero">
+                    <AppIcon Boxed="true" Size="88" />
+                    <h1 class="ps-wz-title">Welcome to PrintShop</h1>
+                    <p class="ps-wz-sub">Let's set up your print shop. It takes less than a minute.</p>
+                </div>
+                <div class="ps-wz-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Next" EndIcon="@Icons.Material.Rounded.ArrowForward">Get started</MudButton>
+                </div>
+                break;
+
+            case 1:
+                <div>
+                    <h1 class="ps-wz-title">Your business</h1>
+                    <p class="ps-wz-sub">What should we call your shop?</p>
+                </div>
+                <MudTextField T="string" @bind-Value="_business" Label="Business name" Variant="Variant.Outlined" MaxLength="40" Immediate="true" AutoFocus="true" />
+                <div class="ps-field">
+                    <label>Currency</label>
+                    <div class="ps-seg-group">
+                        @foreach (var c in Currencies)
+                        {
+                            <button type="button" class="@(_currency == c ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => _currency = c)">@c</button>
+                        }
+                    </div>
+                </div>
+                <MudNumericField T="decimal" @bind-Value="_goal" Label="Daily sales goal" Variant="Variant.Outlined" Min="0" Immediate="true"
+                                 HelperText="Used for the progress ring on your dashboard" />
+                @if (_error is not null) { <div class="ps-hint ps-hint-err">@_error</div> }
+                <div class="ps-wz-actions">
+                    <MudButton Variant="Variant.Outlined" OnClick="Back">Back</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Next">Next</MudButton>
+                </div>
+                break;
+
+            case 2:
+                <div>
+                    <h1 class="ps-wz-title">About you</h1>
+                    <p class="ps-wz-sub">Your name appears on the dashboard and in the menu.</p>
+                </div>
+                <div style="display:grid;place-items:center;padding:6px 0">
+                    <div class="ps-avatar-c" style="@PreviewStyle">@PreviewInitials</div>
+                </div>
+                <MudTextField T="string" @bind-Value="_user" Label="Your name" Variant="Variant.Outlined" MaxLength="30" Immediate="true" AutoFocus="true" />
+                <MudTextField T="string" @bind-Value="_role" Label="Role (optional, e.g. Owner)" Variant="Variant.Outlined" MaxLength="24" />
+                <div class="ps-swatches" style="justify-content:center">
+                    @foreach (var c in AvatarSet.Colors)
+                    {
+                        <button type="button" class="@(_avatarColor == c ? "ps-swatch ps-swatch-lg is-on" : "ps-swatch ps-swatch-lg")" style="background:@c" aria-label="Colour" @onclick="@(() => _avatarColor = c)"></button>
+                    }
+                </div>
+                @if (_error is not null) { <div class="ps-hint ps-hint-err">@_error</div> }
+                <div class="ps-wz-actions">
+                    <MudButton Variant="Variant.Outlined" OnClick="Back">Back</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Next">Next</MudButton>
+                </div>
+                break;
+
+            case 3:
+                <div>
+                    <h1 class="ps-wz-title">Make it yours</h1>
+                    <p class="ps-wz-sub">Pick a colour and decide how to start.</p>
+                </div>
+                <div class="ps-swatches">
+                    @foreach (var a in Accents.All)
+                    {
+                        <button type="button" class="@(string.Equals(a.Primary, Prefs.Current.Primary, StringComparison.OrdinalIgnoreCase) ? "ps-swatch ps-swatch-lg is-on" : "ps-swatch ps-swatch-lg")"
+                                style="background:@a.Primary" title="@a.Name" @onclick="@(() => SetAccent(a))"></button>
+                    }
+                </div>
+                <MudSwitch T="bool" Value="Prefs.Current.DarkMode" ValueChanged="SetDark" Color="Color.Primary" Label="Dark mode" />
+
+                <div class="ps-cell-sub" style="margin-top:6px">How do you want to start?</div>
+                <button type="button" class="@Choice("fresh")" @onclick="@(() => _data = "fresh")">
+                    <MudIcon Icon="@Icons.Material.Rounded.AutoAwesome" />
+                    <span><b>Start fresh</b><small>An empty shop, ready for your first sale.</small></span>
+                </button>
+                <button type="button" class="@Choice("import")" @onclick="@(() => _data = "import")">
+                    <MudIcon Icon="@Icons.Material.Rounded.CloudUpload" />
+                    <span><b>Import my Excel file</b><small>Bring in materials, sales and expenses.</small></span>
+                </button>
+                <button type="button" class="@Choice("sample")" @onclick="@(() => _data = "sample")">
+                    <MudIcon Icon="@Icons.Material.Rounded.Science" />
+                    <span><b>Try it with sample data</b><small>See how everything looks. You can clear it later.</small></span>
+                </button>
+                <div class="ps-wz-actions">
+                    <MudButton Variant="Variant.Outlined" OnClick="Back">Back</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Next">Next</MudButton>
+                </div>
+                break;
+
+            default:
+                <div class="ps-wz-hero">
+                    <div class="ps-wz-done"><MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Large" /></div>
+                    <h1 class="ps-wz-title">You're all set, @FirstName!</h1>
+                    <p class="ps-wz-sub">@_business is ready to go.</p>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-sum"><span>Business</span><b>@_business</b></div>
+                    <div class="ps-sum"><span>You</span><b>@_user @(string.IsNullOrWhiteSpace(_role) ? "" : "(" + _role + ")")</b></div>
+                    <div class="ps-sum"><span>Currency</span><b>@_currency</b></div>
+                    <div class="ps-sum"><span>Start</span><b>@DataLabel</b></div>
+                </div>
+                <div class="ps-wz-actions">
+                    <MudButton Variant="Variant.Outlined" OnClick="Back" Disabled="_busy">Back</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="FinishAsync" Disabled="_busy">Start using PrintShop</MudButton>
+                </div>
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "redo")] public string? Redo { get; set; }
+
+    private static readonly string[] Currencies = ["\u20B1", "$", "\u20AC", "\u00A3", "\u00A5", "RM", "Rp"];
+
+    private int _step;
+    private string _business = "", _currency = "\u20B1", _user = "", _role = "Owner", _avatarColor = "#0F766E", _data = "fresh";
+    private decimal _goal = 500;
+    private string? _error;
+    private bool _busy;
+
+    private string FirstName => (_user ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "friend";
+    private string DataLabel => _data switch { "import" => "Import my Excel file", "sample" => "Sample data", _ => "Fresh and empty" };
+    private string Choice(string key) => _data == key ? "ps-choice is-on" : "ps-choice";
+    private string PreviewStyle => "width:84px;height:84px;font-size:32px;background:" + _avatarColor;
+
+    private string PreviewInitials
+    {
+        get
+        {
+            var parts = (_user ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 0) return "?";
+            return parts.Length == 1 ? parts[0][..1].ToUpperInvariant() : (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.EnsureLoadedAsync();
+        var p = Prefs.Current;
+
+        if (p.SetupDone && Redo != "1")
+        {
+            Nav.NavigateTo("/", replace: true);
+            return;
+        }
+
+        _business = p.BusinessName == "PrintShop" ? "" : p.BusinessName;
+        _currency = p.Currency;
+        _goal = p.DailyGoal;
+        _user = p.UserName;
+        _role = string.IsNullOrWhiteSpace(p.UserRole) ? "Owner" : p.UserRole;
+        if (!string.IsNullOrWhiteSpace(p.AvatarColor)) _avatarColor = p.AvatarColor;
+    }
+
+    private void Next()
+    {
+        _error = null;
+        if (_step == 1 && string.IsNullOrWhiteSpace(_business)) { _error = "Please enter your business name."; return; }
+        if (_step == 2 && string.IsNullOrWhiteSpace(_user)) { _error = "Please enter your name."; return; }
+        _step++;
+    }
+
+    private void Back()
+    {
+        _error = null;
+        if (_step > 0) _step--;
+    }
+
+    private Task SetAccent(Accents.Option a) => Prefs.UpdateAsync(p => { p.Primary = a.Primary; p.Secondary = a.Secondary; });
+    private Task SetDark(bool on) => Prefs.UpdateAsync(p => p.DarkMode = on);
+
+    private async Task SkipAsync()
+    {
+        await Prefs.UpdateAsync(p => p.SetupDone = true);
+        Nav.NavigateTo("/", replace: true);
+    }
+
+    private async Task FinishAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Prefs.UpdateAsync(p =>
+            {
+                p.BusinessName = _business.Trim();
+                p.Currency = _currency;
+                p.DailyGoal = Math.Max(0, _goal);
+                p.UserName = _user.Trim();
+                p.UserRole = string.IsNullOrWhiteSpace(_role) ? "Owner" : _role.Trim();
+                p.AvatarColor = _avatarColor;
+                p.SetupDone = true;
+            });
+
+            await using var db = await Factory.CreateDbContextAsync();
+            if (_data == "sample")
+            {
+                await DbSeeder.SeedAsync(db, true);
+                await CostingSeed.SeedAsync(db);
+            }
+            else if (!await db.AppSettings.AnyAsync(a => a.Key == "demo-off"))
+            {
+                db.AppSettings.Add(new AppSetting { Key = "demo-off", Value = "1" });
+                await db.SaveChangesAsync();
+            }
+
+            Nav.NavigateTo(_data == "import" ? "/import" : "/", replace: true);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Couldn't finish setup: " + ex.GetBaseException().Message, Severity.Error);
+            _busy = false;
+        }
+    }
+}
