@@ -55,6 +55,10 @@ window.psImageToDataUrl = async (streamRef, max) => {
 };
 
 window.psPrint = () => window.print();
+window.psPrintFrame = (id) => {
+  const f = document.getElementById(id);
+  if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); }
+};
 window.psBack = () => history.back();
 window.psScrollTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
 

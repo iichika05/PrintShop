@@ -1,0 +1,118 @@
+@page "/layout"
+@implements IDisposable
+@inject IDbContextFactory<AppDbContext> Factory
+
+<PageTitle>Layout</PageTitle>
+<PageHeader Title="Navigation &amp; layout" Subtitle="Choose how you move around on each kind of screen" />
+
+<div class="ps-stack">
+
+    <div class="ps-card">
+        <div class="ps-card-head"><b>Computer</b><span class="ps-cell-sub">Screens 1200px wide and up</span></div>
+        <div class="ps-opts">
+            @foreach (var o in DesktopOptions)
+            {
+                <button type="button" class="@Cls(S.Desktop == o.Key)" @onclick="@(() => SetAsync(n => n.Desktop = o.Key))">
+                    <span class="ps-opt-pic ps-pic-@o.Key"></span>
+                    <b>@o.Name</b>
+                    @if (o.Rec) { <span class="ps-opt-rec">Recommended</span> }
+                    <small>@o.Help</small>
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="ps-card">
+        <div class="ps-card-head"><b>Tablet</b><span class="ps-cell-sub">Screens 600px to 1199px wide</span></div>
+        <div class="ps-opts">
+            @foreach (var o in TabletOptions)
+            {
+                <button type="button" class="@Cls(S.Tablet == o.Key)" @onclick="@(() => SetAsync(n => n.Tablet = o.Key))">
+                    <span class="ps-opt-pic ps-pic-@o.Key"></span>
+                    <b>@o.Name</b>
+                    @if (o.Rec) { <span class="ps-opt-rec">Recommended</span> }
+                    <small>@o.Help</small>
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="ps-card">
+        <div class="ps-card-head"><b>Phone</b><span class="ps-cell-sub">Screens under 600px wide</span></div>
+        <div class="ps-opts">
+            @foreach (var o in PhoneOptions)
+            {
+                <button type="button" class="@Cls(S.Phone == o.Key)" @onclick="@(() => SetAsync(n => n.Phone = o.Key))">
+                    <span class="ps-opt-pic ps-pic-@o.Key"></span>
+                    <b>@o.Name</b>
+                    @if (o.Rec) { <span class="ps-opt-rec">Recommended</span> }
+                    <small>@o.Help</small>
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="ps-card">
+        <div class="ps-card-head"><b>Quick-add button</b><span class="ps-cell-sub">The round + button on phones and tablets</span></div>
+        <div class="ps-seg-group">
+            <button type="button" class="@(S.ShowFab ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetAsync(n => n.ShowFab = true))">Show</button>
+            <button type="button" class="@(!S.ShowFab ? "ps-seg is-on" : "ps-seg")" @onclick="@(() => SetAsync(n => n.ShowFab = false))">Hide</button>
+        </div>
+        <p class="ps-help" style="margin:10px 0 0">It slides away when you scroll down and returns when you scroll up. It never appears in Settings or Import.</p>
+        <div class="ps-form-actions">
+            <MudButton Variant="Variant.Text" OnClick="ResetAsync">Reset to recommended</MudButton>
+        </div>
+    </div>
+</div>
+
+@code {
+    private sealed record Opt(string Key, string Name, string Help, bool Rec = false);
+
+    private static readonly Opt[] DesktopOptions =
+    [
+        new Opt("sidebar", "Sidebar", "Full menu with labels, always visible on the left.", true),
+        new Opt("rail", "Icon rail", "A slim strip of icons. Saves space but shows no labels."),
+        new Opt("top", "Top tabs", "Menu across the top and the whole screen for your work."),
+        new Opt("drawer", "Hamburger menu", "Hidden until you tap the menu button."),
+    ];
+
+    private static readonly Opt[] TabletOptions =
+    [
+        new Opt("drawer", "Hamburger menu", "Uses no screen space. The menu slides in when you tap the menu button.", true),
+        new Opt("top", "Top tabs", "Scrollable tabs under the header."),
+        new Opt("bottom", "Bottom bar", "Thumb-friendly bar at the bottom of the screen."),
+        new Opt("rail", "Icon rail", "A slim strip of icons on the left."),
+        new Opt("sidebar", "Sidebar", "Full menu with labels on the left."),
+    ];
+
+    private static readonly Opt[] PhoneOptions =
+    [
+        new Opt("bottom", "Bottom bar", "Home, Sales, Expenses, Stock and More always within reach.", true),
+        new Opt("drawer", "Hamburger menu", "Menu slides in from the left."),
+        new Opt("top", "Top tabs", "Scrollable tabs under the header."),
+    ];
+
+    private NavSettings S => LayoutPrefs.Current;
+
+    private static string Cls(bool on) => on ? "ps-opt is-on" : "ps-opt";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LayoutPrefs.EnsureLoadedAsync(Factory);
+        LayoutPrefs.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private Task SetAsync(Action<NavSettings> change) => LayoutPrefs.UpdateAsync(Factory, change);
+
+    private Task ResetAsync() => LayoutPrefs.UpdateAsync(Factory, n =>
+    {
+        n.Desktop = "sidebar";
+        n.Tablet = "drawer";
+        n.Phone = "bottom";
+        n.ShowFab = true;
+    });
+
+    public void Dispose() => LayoutPrefs.Changed -= OnChanged;
+}
